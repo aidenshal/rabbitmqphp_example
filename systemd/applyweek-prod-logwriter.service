@@ -1,0 +1,15 @@
+[Unit]
+Description=ApplyWeek Production application log writer
+After=rabbitmq-server.service
+
+[Service]
+User=aidens
+ExecStart=/usr/bin/python3 /home/aidens/git/applyweek-integration/logging/prod_log_writer.py
+LogsDirectory=applyweek/prod
+LogsDirectoryMode=0750
+UMask=0027
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

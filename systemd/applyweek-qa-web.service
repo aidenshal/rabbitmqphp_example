@@ -1,0 +1,12 @@
+[Unit]
+Description=ApplyWeek packaged QA website
+After=network.target
+
+[Service]
+User=aiden_shal
+WorkingDirectory=/home/aiden_shal/applyweek-deploy/qa/current
+ExecStart=/usr/bin/php -S 127.0.0.1:8083 -t sample
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
