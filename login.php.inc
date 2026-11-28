@@ -189,6 +189,8 @@ class loginDB
         } catch (Throwable $error) {
             if ($error instanceof mysqli_sql_exception
                 && (int) $error->getCode() === 1062) {
+		require_once __DIR__ . '/prod_error_publisher.php';
+		publishProdRegistrationDuplicate();
                 return [
                     'ok' => false,
                     'message' => 'That username or email is already in use.'

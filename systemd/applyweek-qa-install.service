@@ -1,0 +1,8 @@
+[Unit]
+Description=Install a published ApplyWeek release on QA
+
+[Service]
+Type=oneshot
+User=aiden_shal
+ExecStart=/home/aiden_shal/applyweek-deploy/qa/install.sh
+ExecStartPost=+/usr/bin/systemctl restart applyweek-qa-web.service

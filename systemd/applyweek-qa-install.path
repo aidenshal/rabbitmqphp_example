@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch for an ApplyWeek QA release request
+
+[Path]
+PathExists=/home/aiden_shal/applyweek-deploy/qa/request
+
+[Install]
+WantedBy=multi-user.target
