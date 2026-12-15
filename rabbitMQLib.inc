@@ -122,6 +122,7 @@ class rabbitMQServer
             $params['login'] = $this->USER;
             $params['password'] = $this->PASSWORD;
             $params['vhost'] = $this->VHOST;
+	    $params['heartbeat'] = 20;
 
             $conn = new AMQPConnection($params);
             $conn->connect();
