@@ -104,3 +104,99 @@ nav a[aria-current="page"] {
 .outline:hover {
     border-color: var(--green);
 }
+/* Login and registration card */
+.auth {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    max-width: 960px;
+    margin: 60px auto;
+    background-color: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+}
+
+/* Left side artwork */
+.auth-art {
+    background-color: #d7f0e7;
+    padding: 45px;
+}
+
+/* Right side login form */
+.auth-form {
+    padding: 45px;
+}
+/* Login form heading */
+.auth-form h2 {
+    font-size: 30px;
+    margin: 0;
+}
+
+.auth-form h2 + p {
+    color: var(--soft);
+    margin: 6px 0 25px;
+}
+
+/* Form labels */
+.auth-form label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+/* Username and password fields */
+.auth-form input:not([type="hidden"]) {
+    width: 100%;
+    padding: 12px;
+    margin-bottom: 20px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font-size: 16px;
+}
+
+/* Highlight selected input */
+.auth-form input:focus {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+}
+
+/* Login button */
+.auth-form .primary {
+    width: 100%;
+    margin-top: 5px;
+}
+
+/* Registration link */
+.auth-form form p {
+    text-align: center;
+    margin-top: 20px;
+}
+
+.auth-form a {
+    color: var(--green);
+    font-weight: 600;
+}
+/* Mobile and small tablet layout */
+@media (max-width: 720px) {
+
+    .auth {
+        grid-template-columns: 1fr;
+        margin: 24px auto;
+    }
+
+    .auth-art {
+        padding: 24px;
+    }
+
+    .auth-art h1 {
+        font-size: 24px;
+    }
+
+    .auth-form {
+        padding: 24px;
+    }
+
+    .auth-form h2 {
+        font-size: 26px;
+    }
+}

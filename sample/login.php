@@ -60,7 +60,17 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     <title>Login | ApplyWeek</title>
 </head>
 <body>
-    <h2>Login</h2>
+    <main class="auth wrap">
+
+    <div class="auth-art">
+        <p>New York City</p>
+        <h1>Work for the city you call home.</h1>
+        <p>Find city jobs and track your applications in one place.</p>
+    </div>
+
+    <section class="auth-form">
+        <h2>Welcome back</h2>
+        <p>Log in to your ApplyWeek account.</p>
 
     <?php if ($responseMessage !== ''): ?>
         <p role="alert" style="color: #b00020;">
@@ -71,23 +81,23 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     <form action="login.php" method="POST">
         <input type="hidden" name="type" value="login">
 
-        <label for="username">Username:</label><br>
+        <label for="username">Username:</label>
         <input
             type="text"
             id="username"
             name="username"
             autocomplete="username"
             required
-        ><br><br>
+        >
 
-        <label for="password">Password:</label><br>
+        <label for="password">Password:</label>
         <input
             type="password"
             id="password"
             name="password"
             autocomplete="current-password"
             required
-        ><br><br>
+        >
 
         <button type="submit" class="primary" >Log In</button>
 
@@ -96,5 +106,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             <a href="register.php">Register here</a>
         </p>
     </form>
+    </section>
+</main>
 </body>
 </html>
