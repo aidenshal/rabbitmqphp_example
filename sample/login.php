@@ -56,6 +56,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="assets/style.css">
     <title>Login | ApplyWeek</title>
 </head>
 <body>
@@ -88,7 +89,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             required
         ><br><br>
 
-        <button type="submit">Log In</button>
+        <button type="submit" class="primary" >Log In</button>
 
         <p>
             Don't have an account?

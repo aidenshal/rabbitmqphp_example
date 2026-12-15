@@ -1,0 +1,106 @@
+/* ApplyWeek shared colors */
+:root {
+    --ink: #142e2e;
+    --soft: #526765;
+    --green: #08785e;
+    --deep: #075e4c;
+    --mint: #80e3b9;
+    --line: #dce5e1;
+    --page: #f5f8f7;
+    --card: #ffffff;
+}
+/* Default styling */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--ink);
+    background-color: var(--page);
+}
+
+/* Responsive page container */
+.wrap {
+    width: min(1160px, 90%);
+    margin-inline: auto;
+}
+/* Navigation bar */
+header {
+    background-color: #102f2d;
+    color: white;
+}
+
+.header-inner {
+    display: flex;
+    align-items: center;
+    height: 76px;
+}
+
+/* ApplyWeek branding */
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 25px;
+    font-weight: 700;
+    color: white;
+    text-decoration: none;
+}
+
+/* Navigation links */
+nav {
+    display: flex;
+    align-items: center;
+    margin-left: 70px;
+    gap: 36px;
+}
+
+nav a {
+    color: #d5e1de;
+    font-size: 15px;
+    font-weight: 500;
+    text-decoration: none;
+}
+
+nav a:hover,
+nav a[aria-current="page"] {
+    color: var(--mint);
+}
+/* Shared button styles */
+.primary, .outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 22px;
+    min-height: 46px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+}
+/* Primary green buttons */
+.primary {
+    background-color: var(--green);
+    color: white;
+}
+
+.primary:hover {
+    background-color: var(--deep);
+}
+
+/* Secondary white buttons */
+.outline {
+    background-color: white;
+    color: var(--green);
+    border-color: var(--line);
+}
+
+.outline:hover {
+    border-color: var(--green);
+}
