@@ -18,13 +18,7 @@ install -m 0644 systemd/applyweek-snapshots.* /etc/systemd/system/
 for env in dev qa prod; do
     unit=applyweek-$env-logwriter.service
     dir=/etc/systemd/system/$unit.d
-    # Verify both readers before asking RabbitMQ to import any definitions.
-php -r 'exit(class_exists("AMQPConnection") ? 0 : 1);'
-/usr/bin/python3 -IB -c 'import pika'
-for env in dev qa prod; do
-    runuser -u aidens -- test -r "/home/aidens/.config/applyweek/$env-logreader.password"
-done
-install -d -m 0755 "$dir"
+    install -d -m 0755 "$dir"
     printf '[Service]\nExecStart=\nExecStart=/usr/bin/python3 -B /opt/applyweek/logging/%s_log_writer.py\n' "$env" > "$dir/50-applyweek.conf"
     systemctl daemon-reload
     systemctl restart "$unit"
@@ -36,6 +30,7 @@ install -d -m 0755 "$dir"
         echo "Restored old $env writer. Review journal." >&2
         exit 1
     fi
+    systemctl show "$unit" -p ExecStart --value | grep -Fq "/logging/${env}_log_writer.py"
     echo "Active $env log writer"
 done
 systemctl enable --now applyweek-snapshots.timer

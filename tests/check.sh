@@ -15,6 +15,7 @@ python3 -B tests/live_smoke_test.py
 python3 -B tests/finish_test.py
 python3 -B tests/snapshot_test.py
 python3 -IB tests/check_logs_test.py
+python3 -IB tests/writers_test.py
 python3 -B tests/console_test.py
 php tests/planner.php
 python3 -B tests/frontend_test.py
