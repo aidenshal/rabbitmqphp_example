@@ -60,6 +60,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     <title>Login | ApplyWeek</title>
 </head>
 <body>
+    <?php require __DIR__ . '/auth-header.php'; ?>
+
     <main class="auth wrap">
 
     <div class="auth-art">
