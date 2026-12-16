@@ -63,6 +63,11 @@ function requestProcessor($request)
             $db = new loginDB();
             return $db->getJobs($request['token'] ?? '');
 
+        case 'save_preferences':
+        case 'set_job_status':
+            $db = new loginDB();
+            return $db->updatePlanner($request);
+
         default:
             return [
                 'ok' => false,

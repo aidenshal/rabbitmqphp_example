@@ -2,13 +2,21 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/planner.php.inc';
+
 class loginDB
 {
     private mysqli $logindb;
 
-    public function __construct()
+    public function __construct(?mysqli $connection = null)
     {
         mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+
+        if ($connection !== null) {
+            $this->logindb = $connection;
+            $this->logindb->set_charset('utf8mb4');
+            return;
+        }
 
         $configPath = __DIR__ . '/config/private/database.ini';
         $config = @parse_ini_file(
@@ -295,50 +303,42 @@ class loginDB
                 return $session;
             }
 
-            $result = $this->logindb->query(
-                'SELECT job_id, data, collected_at
-                 FROM applyweek_jobs
-                 ORDER BY collected_at DESC, job_id DESC
-                 LIMIT 50'
-            );
-
-            $jobs = [];
-
-            while ($row = $result->fetch_assoc()) {
-                $data = json_decode(
-                    $row['data'],
-                    true,
-                    512,
-                    JSON_THROW_ON_ERROR
-                );
-
-                if (!is_array($data)) {
-                    throw new RuntimeException(
-                        'Invalid stored job data.'
-                    );
-                }
-
-                $jobs[] = [
-                    'job_id' => $row['job_id'],
-                    'title' => $data['business_title'] ?? 'Untitled',
-                    'agency' => $data['agency'] ?? 'Not listed',
-                    'career_level' => $data['career_level'] ?? 'Not listed',
-                    'salary_from' => $data['salary_range_from'] ?? null,
-                    'salary_to' => $data['salary_range_to'] ?? null,
-                    'salary_frequency' => $data['salary_frequency'] ?? '',
-                    'collected_at' => $row['collected_at']
-                ];
-            }
-
-            $result->free();
-
+            $planner = new WeeklyPlanner($this->logindb, $session['user_id']);
             return [
                 'ok' => true,
-                'username' => $session['username'],
-                'jobs' => $jobs
-            ];
+                'username' => $session['username']
+            ] + $planner->getJobs();
         } catch (Throwable $error) {
             return $this->serverError('get_jobs', $error);
+        }
+    }
+
+    public function updatePlanner(array $request): array
+    {
+        $session = $this->validateSession($request['token'] ?? '');
+        if (!$session['ok']) {
+            return $session;
+        }
+
+        try {
+            // Never use a user ID or username supplied by the browser.
+            $planner = new WeeklyPlanner($this->logindb, $session['user_id']);
+            switch ($request['type'] ?? '') {
+                case 'save_preferences':
+                    return $planner->savePreferences(
+                        $request['career_level'] ?? null,
+                        $request['keywords'] ?? null
+                    );
+                case 'set_job_status':
+                    return $planner->setJobStatus(
+                        $request['job_id'] ?? null,
+                        $request['status'] ?? null
+                    );
+                default:
+                    return ['ok' => false, 'error' => 'invalid_request'];
+            }
+        } catch (Throwable $error) {
+            return $this->serverError('update_planner', $error);
         }
     }
 
@@ -396,11 +396,13 @@ class loginDB
                 );
             }
 
+            // Refresh the details on repeat imports, keeping the original arrival date.
             $stmt = $this->logindb->prepare(
-                'INSERT INTO applyweek_jobs (job_id, data, collected_at)
-                 VALUES (?, ?, UTC_TIMESTAMP())
+                'INSERT INTO applyweek_jobs (job_id, data, collected_at, first_collected_at)
+                 VALUES (?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())
                  ON DUPLICATE KEY UPDATE
                      data = ?,
+                     first_collected_at = COALESCE(first_collected_at, collected_at),
                      collected_at = UTC_TIMESTAMP()'
             );
 
