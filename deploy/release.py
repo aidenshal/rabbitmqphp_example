@@ -18,7 +18,12 @@ PACKAGES = Path.home() / "applyweek-packages"
 QA = Path.home() / "applyweek-deploy/qa"
 PROD = Path("/srv/applyweek/prod/published")
 CONFIG = {QA: Path.home() / "applyweek-qa-frontend", PROD: Path("/var/www")}
-INI = ("host.ini", "local.ini", "testRabbitMQ.ini")
+INI = ("host.ini", "testRabbitMQ.ini")
+
+
+def settings(folder):
+    # Only the existing QA release links local.ini.
+    return INI + ("local.ini",) if folder == CONFIG[QA] else INI
 
 
 def check(condition, message):
@@ -126,7 +131,7 @@ def verified_files(line):
 
 
 def link_config(stage, folder):
-    for name in INI:
+    for name in settings(folder):
         config = folder / name
         check(config.is_file(), f"Missing configuration {name}")
         (stage / name).symlink_to(config)
@@ -171,11 +176,11 @@ def request(line):
 def verify_directory(root, release, files):
     check(release.is_dir() and not release.is_symlink(), "Expected a real release directory")
     paths = {str(p.relative_to(release)) for p in release.rglob("*") if p.is_symlink() or not p.is_dir()}
-    check(paths == files.keys() | set(INI), "Unexpected release contents")
+    check(paths == files.keys() | set(settings(CONFIG[root])), "Unexpected release contents")
     for name, content in files.items():
         path = release / name
         check(not path.is_symlink() and path.read_bytes() == content, f"Changed {name}")
-    for name in INI:
+    for name in settings(CONFIG[root]):
         link = release / name
         check(link.is_file() and link.readlink() == CONFIG[root] / name,
               f"Wrong or unavailable configuration link {name}")

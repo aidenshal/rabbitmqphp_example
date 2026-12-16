@@ -35,6 +35,7 @@ class Releases(unittest.TestCase):
             folder.mkdir()
             for name in release.INI:
                 (folder / name).write_text("fixture=true")
+        (config[self.qa] / "local.ini").write_text("QA only")
         scope = patch.multiple(release, REPO=self.repo, PROD=self.prod, QA=self.qa,
                                CONFIG=config, PACKAGES=home / "applyweek-packages")
         scope.start()
@@ -115,6 +116,8 @@ class Releases(unittest.TestCase):
         path.write_bytes(original)
         release.production("1.0.12", None)
         self.assertEqual((self.prod / "last-installed").read_text().strip(), line)
+        self.assertTrue((tree / "local.ini").is_symlink())
+        self.assertFalse((self.prod / "current/local.ini").is_symlink())
         self.assertNotEqual((tree / "host.ini").resolve(), (self.prod / "current/host.ini").resolve())
         self.assertEqual((self.prod / "current/sample/jobs.php").stat().st_mode & 0o777, 0o640)
         release.production("1.0.12", "practice")

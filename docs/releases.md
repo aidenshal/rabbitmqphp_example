@@ -29,7 +29,7 @@ ln -sT /srv/applyweek/prod/releases/1.0.10 /srv/applyweek/prod/published/current
 
 The setgid directory lets new releases inherit the web server group. Point the administrator-managed Apache document root and matching directory rules at `/srv/applyweek/prod/published/current/sample`. Allow traversal of the release symlink. Keep directory listings and overrides disabled. Check Apache configuration before reloading and verify the original version is still served. A virtual host pinned to the numbered path will ignore future switches.
 
-Keep `host.ini`, `local.ini` and `testRabbitMQ.ini` outside the web root. Their parent folders are `~/applyweek-dev-frontend`, `~/applyweek-qa-frontend` and `/var/www` respectively for Dev, QA and Production. Verify the relevant service user can read them. No credentials belong in Git, the archive, or test notes.
+Keep `host.ini` and `testRabbitMQ.ini` outside the web root. Only QA also links `local.ini`. Their parent folders are `~/applyweek-dev-frontend`, `~/applyweek-qa-frontend` and `/var/www` respectively for Dev, QA and Production. Verify the relevant service user can read them. No credentials belong in Git, the archive, or test notes.
 
 ## Build and test a candidate
 
