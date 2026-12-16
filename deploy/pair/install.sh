@@ -58,6 +58,15 @@ files=("$etc/origin.conf" "$monitor" "$units/applyweek-origin@.service" "$units/
 for path in "${files[@]}" "$routing"; do
     [[ ! -e $path && ! -L $path ]] || stop "Keep the existing $path for manual review."
 done
+# Keep the monitor separate from the website and its credentials.
+if ! id applyweek-router >/dev/null 2>&1; then
+    useradd --system --no-create-home --user-group --shell /usr/sbin/nologin applyweek-router
+fi
+[[ $(id -gn applyweek-router) == applyweek-router &&
+   $(getent passwd applyweek-router | cut -d: -f7) == /usr/sbin/nologin ]] ||
+    stop 'Review the existing monitor account.'
+[[ ! -e /run/applyweek-route-map && ! -L /run/applyweek-route-map ]] ||
+    stop 'Review the existing route directory.'
 modules=$(apache2ctl -M)
 restore() {
     result=$?
@@ -97,10 +106,16 @@ for port in 9101 9102; do
 done
 # Apache must have an active route before switching traffic, including after reboot.
 for attempt in {1..8}; do
-    grep -Eq '^active (one|two)$' /run/applyweek-router/routes && break
+    grep -Eq '^active (one|two)$' /run/applyweek-route-map/routes && break
     sleep 1
 done
-grep -Eq '^active (one|two)$' /run/applyweek-router/routes
+grep -Eq '^active (one|two)$' /run/applyweek-route-map/routes
+# The route contains only a role name. Apache may read it but cannot edit it.
+runuser -u www-data -- grep -Eq '^active (one|two)$' /run/applyweek-route-map/routes
+if runuser -u www-data -- test -w /run/applyweek-route-map; then
+    stop 'Apache must not be able to edit the route directory.'
+fi
+echo 'PASS Apache can read the selected origin before switching traffic.'
 a2enmod rewrite proxy proxy_http
 install -m 0644 ha/web-routing.conf "$routing"
 apache2ctl configtest
@@ -112,7 +127,7 @@ for attempt in {1..6}; do
         systemctl enable "${origins[@]}" "$router"
         trap - EXIT HUP INT TERM
         printf 'PASS HTTPS gateway and both local Apache origins at version %s\n' "$version"
-        cat /run/applyweek-router/routes
+        cat /run/applyweek-route-map/routes
         exit 0
     fi
     sleep 1

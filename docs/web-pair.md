@@ -4,6 +4,8 @@ Two Apache processes stay warm on loopback ports 9101 and 9102. Both use the cur
 
 This covers one web process failing. The host, public gateway, release files, monitor, broker and database remain shared dependencies. Losing Server 1 takes both processes down. Show this distinction in the demo and discuss [standby limits](standby.md).
 
+The monitor runs as the system account applyweek-router. It writes only the active role name under /run/applyweek-route-map. The installer checks that www-data can read this file and cannot change its directory before enabling proxy rules. Keeping this public route separate from credentials lets Apache use the decision without granting it control over the monitor.
+
 ## Practice without affecting users
 
 On Server 1, from the reviewed checkout, run as the ordinary account.
@@ -26,7 +28,7 @@ The installer requires a working direct TLS site and free origin ports. It start
 
 ```bash
 systemctl is-active apache2 applyweek-origin@9101 applyweek-origin@9102 applyweek-router
-cat /run/applyweek-router/routes
+cat /run/applyweek-route-map/routes
 curl -fsS --noproxy '*' --resolve sample.test:443:127.0.0.1 --cacert /etc/applyweek/site.crt \
   -D - -o /dev/null https://sample.test/login.php | grep -Ei '^HTTP|^X-ApplyWeek-Origin:'
 ```

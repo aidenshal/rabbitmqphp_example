@@ -126,7 +126,7 @@ TypesConfig /etc/mime.types
         time.sleep(.5)
         monitor = Monitor(home, nodes)
         check(monitor.poll() == 'one', 'Select primary')
-        rules = (ROOT / 'ha/web-routing.conf').read_text().replace('/run/applyweek-router', str(home))
+        rules = (ROOT / 'ha/web-routing.conf').read_text().replace('/run/applyweek-route-map', str(home))
         (home / 'web-routing.conf').write_text(rules.replace(':9101/', f':{first}/').replace(':9102/', f':{second}/'))
         gateway = apache()
         check(b'<!-- one -->' in request('/login.php')[2], 'Original node')

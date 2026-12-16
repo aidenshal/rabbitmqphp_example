@@ -51,7 +51,7 @@ class Monitor:
 
 
 def run():
-    directory = Path("/run/applyweek-router")
+    directory = Path("/run/applyweek-route-map")
     with (directory / "lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         monitor = Monitor(directory, {"one": 9101, "two": 9102})

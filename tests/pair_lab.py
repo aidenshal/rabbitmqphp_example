@@ -55,7 +55,7 @@ Listen 127.0.0.1:{tls}
     config = config.replace("*:80>", f"*:{plain}>").replace("*:443>", f"*:{tls}>")
     config = config.replace("/etc/applyweek", str(home)).replace("${APACHE_LOG_DIR}", str(home))
     (home / "gateway.conf").write_text(prefix + config)
-    rules = (ROOT / "ha/web-routing.conf").read_text().replace("/run/applyweek-router", str(home))
+    rules = (ROOT / "ha/web-routing.conf").read_text().replace("/run/applyweek-route-map", str(home))
     for source, target in zip([9101, 9102], ports.values()):
         rules = rules.replace(f":{source}/", f":{target}/")
     (home / "web-routing.conf").write_text(rules)
