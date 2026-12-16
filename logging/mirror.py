@@ -1,4 +1,4 @@
-"""Mirror small class-project logs from a read-only SSH account on the broker."""
+"""Mirror small class-project logs from a read-only queue on the broker."""
 import json
 import os
 from pathlib import Path
@@ -29,10 +29,17 @@ if __name__ == '__main__':
     if len(sys.argv) != 2 or sys.argv[1] not in ('dev', 'qa', 'prod'):
         sys.exit("Usage: mirror.py dev|qa|prod")
     env = sys.argv[1]
-    result = subprocess.run([
-        'ssh', '-T', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
-        '-o', 'ClearAllForwardings=yes', 'applyweek-logs-' + env,
-        'cat', '/var/log/applyweek/' + env + '/events.jsonl'
-    ], check=True, stdout=subprocess.PIPE, timeout=25)
-    save_copy(Path('/var/log/applyweek') / env, env, result.stdout)
+    result = subprocess.run(['php', '-d', 'display_errors=stderr',
+                             str(Path(__file__).with_name('snapshot.php')), env],
+                            stdout=subprocess.PIPE, timeout=20)
+    directory = Path('/var/log/applyweek') / env
+    if result.returncode == 3:
+        # Independent timers may run in either order. Never accept a stale copy forever.
+        import time
+        target = directory / 'events.jsonl'
+        if target.exists() and time.time() - target.stat().st_mtime < 180:
+            sys.exit(0)
+        sys.exit('No recent snapshot for ' + env)
+    result.check_returncode()
+    save_copy(directory, env, result.stdout)
     print('Verified', env, 'event count', len(result.stdout.splitlines()))

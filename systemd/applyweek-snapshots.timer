@@ -1,0 +1,10 @@
+[Unit]
+Description=Keep the three ApplyWeek log copies current
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=45s
+AccuracySec=3s
+
+[Install]
+WantedBy=timers.target

@@ -1,23 +1,23 @@
-# Matching events on four machines
+# Following an error across four machines
 
-Guide 2 at 05:47 allows file synchronization. Each vhost retains its own applyweek.errors queue. Server 3 runs one log writer per vhost. The web, worker and collector nodes pull a separate copy per environment. A mirror replaces a complete file after checking every environment label and confirming that the previous file is an exact prefix. A truncated or rotated source needs manual review. This simple approach is for small course logs.
+A failed registration creates a small record with a random event ID. The worker journals the ID and sends the event to the matching environment's applyweek.errors queue. A single writer on Server 3 validates it, appends the event to disk and acknowledges delivery. An earlier publisher without an ID gets one at the writer. A broker outage can still leave events only in the local journal.
 
-The backend records duplicate registration, failed database operations and an unavailable backend. The collector records failures after the target is known, including API and broker failures. Preview and missing or ambiguous configurations stay local. The local journal gets the same event ID before publishing. A failed publish can leave a local-only event. There is no promise of automatic replay or exactly-once delivery.
+Server 3 checks the file and publishes a complete snapshot every 45 seconds. A fanout exchange copies each snapshot to one queue per destination on the same vhost. A queue holds just the latest copy. A separate systemd timer on each other machine pulls its own copy every minute. No mirror consumes from the original error queue. Read permissions on the snapshot queues do not grant access to login requests. The machines communicate over Tailscale. This design uses the existing broker path because Tailscale SSH intercepts normal OpenSSH logins.
 
-## After review
+Files stay under /var/log/applyweek/{dev,qa,prod}/events.jsonl. Only the last complete, matching snapshot is installed. A file that shrinks, changes earlier records or exceeds 2 MB needs manual review. This limit suits a classroom demo. A failed mirror retried later can recover the entire history. Records are neither passwords nor application payloads.
 
-1. Install logging/events.php in the same relative directory as the worker and collector code. Retire the old per-environment login-hook patch for this version. The same worker selects the environment from its own testRabbitMQ.ini. Verify access to the error queue for each publisher.
-2. On Server 3 keep all three private reader password files, existing vhosts, queues and service users. Install writer.py and the three matching entry points together. Restart one writer at a time and verify it is active. Do not add a second reader to the same queue.
-3. On Servers 1, 2 and 4 use an unprivileged applyweek-logs account with its own home. Install logging/mirror.py as /opt/applyweek/logging/mirror.py. Give each host and environment a distinct SSH key. Configure aliases applyweek-logs-dev, applyweek-logs-qa and applyweek-logs-prod in that account's SSH config with verified host keys, IdentitiesOnly yes, and the matching key. Server 3 must restrict each public key to the matching file. Example authorized_keys prefix for the QA key on the reader account follows.
+## Setup and verification
 
-       restrict,command="/usr/bin/cat /var/log/applyweek/qa/events.jsonl"
+Use the staging and host installers in [the operations guide](operations.md). Keep the private files under ~/.config/applyweek. Only the salted hashes go to the broker. The broker script imports the named mirror queues, accounts and permissions and leaves previous credentials alone. No queue is purged.
 
-4. Install the mirror service and timer templates on Servers 1, 2 and 4 only. Check each source with the matching service user first. Then reload systemd and enable the three timer instances applyweek-mirror@dev.timer, applyweek-mirror@qa.timer and applyweek-mirror@prod.timer. Never point a mirror at the central writer's own directory.
-5. Trigger a duplicate with a QA test account. On the broker, print only the ID using the first command. After a minute run the second command on all four machines with that ID. Expect a QA match and no Dev or Prod match.
+Run one duplicate registration in QA. On Server 3 print only the newest ID and compare digests on all four machines after two minutes. On the mirror hosts use sudo to read the log. A match in QA and no match in Dev or Production demonstrate environment separation.
 
 ```bash
 tail -n 1 /var/log/applyweek/qa/events.jsonl | python3 -c 'import json,sys; print(json.load(sys.stdin)["event_id"])'
-grep -Fc -- 'REPLACE_WITH_EVENT_ID' /var/log/applyweek/{dev,qa,prod}/events.jsonl
+sudo sha256sum /var/log/applyweek/{dev,qa,prod}/events.jsonl
+sudo grep -Fc -- 'PASTE_THE_EVENT_ID' /var/log/applyweek/{dev,qa,prod}/events.jsonl
 ```
 
-Run python3 -B tests/logging_test.py offline to check ID preservation, wrong environments and incomplete copies. It uses a stand-in exchange and local test folders.
+The snapshot publisher and mirror timers are independent of the login path. To pause copying, stop the snapshot timer and mirror timers. Leave the original log writers running.
+
+See [RabbitMQ queue permissions](https://www.rabbitmq.com/docs/access-control) for the difference between publishing an event and reading a queue.
