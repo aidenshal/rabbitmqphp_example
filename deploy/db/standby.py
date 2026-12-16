@@ -1,4 +1,6 @@
 """Install a fresh local Production receiver. Never replace a database or a system unit."""
+import hashlib
+import re
 import os
 from pathlib import Path
 import pwd
@@ -44,6 +46,10 @@ def preflight(primary):
         pass
     else:
         raise RuntimeError('This service account exists. Check the existing installation.')
+    return source_checks(primary)
+
+
+def source_checks(primary):
     require(shutil.disk_usage(DATA.parent).free > 1024**3, 'Check disk space')
     memory = Path('/proc/meminfo').read_text().split('MemAvailable:')[1].split()[0]
     require(int(memory) > 640*1024, 'Check free memory before starting another instance')
@@ -83,6 +89,49 @@ def install():
     write(spare.config, ('[client]\npassword='+password+'\n').encode(), 0o600)
     write(PROFILE, (ROOT/'deploy/db/standby-apparmor.conf').read_bytes(), 0o644)
     execute(['/usr/sbin/apparmor_parser','-a','-T',str(PROFILE)], step='Load dedicated standby profile')
+    finish(primary, spare, collation, run_as, password)
+
+
+def resume_initialization():
+    # Only the first, incomplete 97156de setup can use this path. Never reseed a live copy.
+    primary, spare = live_databases()
+    for path in [Path('/run/applyweek-hsb')] + [UNITS/name for name in FILES]:
+        require(not os.path.lexists(path), 'Service already configured. Stop and inspect.')
+    account = pwd.getpwnam(USER)
+    require(account.pw_dir == str(DATA) and account.pw_shell == '/usr/sbin/nologin'
+            and account.pw_uid != 0 and DATA.lstat().st_uid == account.pw_uid and not DATA.is_symlink()
+            and ETC.lstat().st_uid == 0 and not ETC.is_symlink(), 'Check service ownership')
+    for process in Path('/proc').glob('[0-9]*'):
+        try:
+            require(process.stat().st_uid != account.pw_uid, 'Wait for initialization to exit')
+        except FileNotFoundError:
+            continue
+    collation, public_ca = source_checks(primary)
+    require(not PROFILE.is_symlink() and PROFILE.lstat().st_uid == 0 and
+            hashlib.sha256(PROFILE.read_bytes()).hexdigest() ==
+            '951adbcd1ebed200fa82108e1da61cea96eb64cf01453e6c4f7dcb592f0f7ab8',
+            'Unexpected profile version')
+    require((ETC/'standby.conf').read_bytes() == (ROOT/'deploy/db/standby.conf').read_bytes()
+            and (ETC/'production_copy.py').read_bytes() == (ROOT/'ha/production_copy.py').read_bytes()
+            and (ETC/'ca.pem').read_bytes() == public_ca, 'Private files changed')
+    match = re.fullmatch(r'\[client\]\npassword=(Aw8![0-9a-f]{26})\n',spare.config.read_text())
+    require(match and spare.config.stat().st_mode & 0o077 == 0, 'Check private client file')
+    first = DATA/'data'
+    saved = DATA/'init-incomplete'
+    require(first.is_dir() and not first.is_symlink() and not os.path.lexists(saved)
+            and not os.path.lexists(first/'login') and not list(first.glob('copy-relay*')),
+            'Existing database. Refusing to move it.')
+    # This copy has never received an application row. Keep the original directory intact.
+    first.rename(saved)
+    write(ETC/'initial-profile', PROFILE.read_bytes(), 0o600)
+    write(ETC/'new-profile', (ROOT/'deploy/db/standby-apparmor.conf').read_bytes(), 0o644)
+    os.replace(ETC/'new-profile', PROFILE)
+    execute(['/usr/sbin/apparmor_parser','-r','-T',str(PROFILE)], step='Update dedicated profile')
+    run_as = dict(user=account.pw_uid,group=account.pw_gid,extra_groups=[])
+    finish(primary, spare, collation, run_as, match[1])
+
+
+def finish(primary, spare, collation, run_as, password):
     # The new account has no shell. Its private socket is inaccessible to other users.
     confined = ['/usr/bin/aa-exec','-p',USER,'--','/usr/sbin/mysqld']
     execute(confined+['--defaults-file='+str(ETC/'standby.conf'),'--validate-config'],
@@ -127,13 +176,15 @@ def install():
 
 if __name__ == '__main__':
     if (socket.gethostname().split('.')[0] != 'it490server2' or os.geteuid() != 0
-            or sys.argv[1:] not in (['check'], ['install'])):
+            or sys.argv[1:] not in (['check'], ['install'], ['resume-init'])):
         sys.exit('Administrator on Server 2 only. Use check or install.')
     os.umask(0o077)
     resource.setrlimit(resource.RLIMIT_CORE, (0,0))
     try:
         if sys.argv[1] == 'check':
             preflight(live_databases()[0])
+        elif sys.argv[1] == 'resume-init':
+            resume_initialization()
         else:
             install()
     except RuntimeError as error:
