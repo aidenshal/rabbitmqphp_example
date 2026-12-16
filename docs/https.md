@@ -2,6 +2,12 @@
 
 The class site uses a 90-day self-signed certificate for `sample.test`, `www.sample.test`, `192.168.64.7` and `100.86.240.7`. The two IP addresses also work without a local DNS entry. A browser can display a warning until it trusts this certificate. The installer leaves client trust settings, DNS and firewall rules unchanged.
 
+The guided rollout uses the existing Tailscale route to `https://100.86.240.7/login.php` on the Mac. On this setup the VM interface blocks direct requests to port 443 from the Mac. Do not disable the firewall. Verify with the public certificate in the parent folder.
+
+```bash
+curl -q --noproxy '*' --cacert ../ApplyWeek-site.crt -fsS https://100.86.240.7/version.txt
+```
+
 ## Rehearse
 
 On Server 1 from the reviewed checkout, run as a regular user.

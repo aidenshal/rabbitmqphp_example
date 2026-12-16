@@ -1,6 +1,8 @@
 # Loaded by operate.sh finish on the Mac. SSH owns every password prompt.
 # Resume from evidence on each machine, never from a local "done" flag.
 phase=preflight
+# The certificate covers this private Tailscale address. No new firewall rule is needed.
+origin=https://100.86.240.7
 stop() { echo "$1" >&2; exit 1; }
 trap 'echo "Stopped during $phase. Keep the last error lines, never passwords." >&2' ERR
 step() { phase=$1; printf '\n=== %s ===\n' "$phase"; }
@@ -15,7 +17,7 @@ verify_https() {
         (set -C; printf '%s\n' "$fetched" > "$public")
     fi
     openssl x509 -in "$public" -noout -fingerprint -sha256 -enddate
-    actual=$(curl -q -fsS --connect-timeout 6 --max-time 12 --noproxy '*' --cacert "$public" https://192.168.64.7/version.txt)
+    actual=$(curl -q -fsS --connect-timeout 6 --max-time 12 --noproxy '*' --cacert "$public" "$origin/version.txt")
     [[ $actual == "$1" ]] || stop "HTTPS served $actual, expected $1"
     echo "PASS Mac verified HTTPS and version $actual"
 }
@@ -86,6 +88,6 @@ step 'Confirming Production from the Mac and web server'
 verify_https "$version"
 remote 1 "grep -Fxq '$version $digest' /srv/applyweek/prod/published/last-installed
     python3 -B tests/live_smoke.py prod --ca /etc/applyweek/site.crt --version $version"
-echo 'Production web checks passed. Sign in at https://192.168.64.7/login.php and test Jobs, My plan and logout.'
+echo "Production web checks passed. Sign in at $origin/login.php and test Jobs, My plan and logout."
 echo 'Use bash deploy/operate.sh standby after the signed-in check to start the local Apache pair.'
 trap - ERR
