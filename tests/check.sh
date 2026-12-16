@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 for file in sample/*.php login.php.inc planner.php.inc logging/*.php \
     datasource/*.php testRabbitMQServer.php get_host_info.inc rabbitMQLib.inc \
-    tests/*.php tools/*.php; do
+    tests/*.php tools/*.php ha/replica_student.php; do
     php -l "$file" >/dev/null
 done
 for script in deploy/*.sh deploy/*/*.sh logging/*.sh; do

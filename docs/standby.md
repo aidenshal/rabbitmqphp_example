@@ -14,9 +14,14 @@ Install ha/web_monitor.py at /opt/applyweek/ha/web_monitor.py and systemd/applyw
 
 ## Database roles
 
-Run `python3 -B ha/replica_lab.py --run` as a regular user on Server 2 with MySQL 8.4. This creates two separate MySQL processes on temporary loopback ports. It generates fresh credentials, starts replication in both directions, and verifies that only the synthetic login marker moves. The test fences the current writer by making it read-only, waits for the partner to catch up, then allows writes on the partner. An error stops promotion. The files are temporary. Existing users, grants and server settings are never used.
+Run `python3 -B ha/replica_lab.py --run` from the checkout as a regular user on Server 2. It needs Ubuntu MySQL 8.4, PHP CLI and mysqli. It starts two temporary MySQL instances with their own directories, private sockets and local ports. Both use the project's SQL migrations. The test creates fresh credentials and loads only PHP code into the temporary folder. It never needs a real account, application configuration or access to the running database.
 
-The exercise also stops its own active database process. The controller checks twice that its process is gone and confirms the spare has the last known transaction before allowing writes. It writes another marker, restarts the first process and verifies the returning partner stays read-only while it catches up. In this fixture the controller owns all writers and no requests are in flight. A real network outage gives much weaker evidence. The test cannot guarantee recovery of a last-minute write in a real power failure.
+1. **A writes, B copies.** Alex and Sam register and sign in using ApplyWeek's actual PHP backend. Alex saves job 101. Only the `login` database replicates. The lab inserts separate Dev and QA job rows on each writer, then checks that each stays in its original database instance.
+2. **Planned switch to B.** The controller makes A read-only and confirms B has received the last transaction before enabling writes. Alex and Sam reuse their original sessions. Their preferences and listings are still there, and only Alex sees the saved job. Alex marks it applied.
+3. **Unexpected loss of B.** The lab stops its own B process. After two failed checks, the controller confirms B has stopped and A has the last known transaction. A takes over. Alex now sees job 101 in History and dismisses job 102. Both students log out and their original sessions stop working.
+4. **B rejoins.** B restarts read-only and receives the new dismissal and session revocation. The controller checks Alex's decisions and revoked session directly on B, then shuts down both temporary instances.
+
+In simple terms, a copy is useful only if the student can continue where they left off. The exercise proves that behavior for controlled process loss on one machine. The controller owns both processes and no other writes are in flight. In a real network outage, losing contact does not prove that the original writer has stopped or the latest transaction has reached the spare.
 
 ## Before a real host switch
 

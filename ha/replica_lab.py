@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import signal
 import socket
 import subprocess
@@ -18,6 +19,8 @@ import time
 
 SERVER = '/usr/sbin/mysqld'
 CLIENT = '/usr/bin/mysql'
+ROOT = Path(__file__).resolve().parents[1]
+DATABASES = ['login', 'applyweek_dev', 'applyweek_qa']
 
 
 def check(condition, reason):
@@ -41,6 +44,7 @@ class Node:
         self.port = None
         self.process = None
         self.replica_password = new_password()
+        self.worker_password = new_password()
         self.env = {
             'PATH': '/usr/sbin:/usr/bin:/bin',
             'HOME': str(self.home),
@@ -133,10 +137,26 @@ class Node:
         """)
         self.client.write_text(f'[client]\nuser=root\npassword={password}\n'
                                f'protocol=SOCKET\nsocket={self.socket}\n')
-        for db in ['login', 'applyweek_dev', 'applyweek_qa']:
-            self.sql(f'CREATE DATABASE {db}; '
-                     f'CREATE TABLE {db}.replica_probe (marker VARCHAR(30) PRIMARY KEY);')
+        schema = '\n'.join((ROOT / 'sql' / file).read_text() for file in
+                           ['000_accounts.sql', '001_applyweek_jobs.sql', '002_planner.sql'])
+        for db in DATABASES:
+            self.sql(f'CREATE DATABASE {db} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; '
+                     f'USE {db}; CREATE TABLE replica_probe (marker VARCHAR(30) PRIMARY KEY);\n'
+                     + schema)
+        self.sql(f"""
+            CREATE USER 'lab_worker'@'localhost' IDENTIFIED BY '{self.worker_password}';
+            GRANT SELECT, INSERT, UPDATE, DELETE ON login.* TO 'lab_worker'@'localhost';
+        """)
         self.stop()
+
+    def student(self, step):
+        # Pass the temporary password on stdin. No live INI files enter the lab.
+        check(not self.fenced() and self.socket.is_socket(), 'Student needs a live writer')
+        result = subprocess.run(['php', '../replica_student.php', step], cwd=self.home,
+                                env=self.env, input=self.worker_password, text=True,
+                                capture_output=True, timeout=25)
+        check(result.returncode == 0, f'{self.name} student check failed at {step}')
+        print(f'PASS {self.name} student workflow: {step}', flush=True)
 
     def follow(self, source):
         check(source.sql('SELECT @@port') == str(source.port), 'Unexpected source port')
@@ -181,14 +201,23 @@ def switch_writer(old, new):
 
 def verify(writer, standby):
     marker = f'{writer.name}_to_{standby.name}'
-    for db in ['applyweek_dev', 'applyweek_qa', 'login']:
+    for db in DATABASES:
         writer.sql(f"USE {db}; INSERT INTO replica_probe VALUES ('{marker}')")
+    # Both writers leave a locally identifiable listing in each non-Production schema.
+    job_id = '901' if writer.name == 'A' else '902'
+    for db in ['applyweek_dev', 'applyweek_qa']:
+        writer.sql(f"""USE {db}; INSERT INTO applyweek_jobs
+            VALUES ('{job_id}', JSON_OBJECT('business_title', '{marker}'), UTC_TIMESTAMP(), UTC_TIMESTAMP())""")
     standby.catch_up(writer)
-    for db in ['login', 'applyweek_dev', 'applyweek_qa']:
+    for db in DATABASES:
         query = f"SELECT COUNT(*) FROM {db}.replica_probe WHERE marker='{marker}'"
         check(writer.sql(query) == '1', f'{db} local insert failed')
         expected = '1' if db == 'login' else '0'
         check(standby.sql(query) == expected, f'{db} replication filter failed')
+        if db != 'login':
+            query = f"SELECT COUNT(*) FROM {db}.applyweek_jobs WHERE job_id='{job_id}'"
+            check(writer.sql(query) == '1' and standby.sql(query) == '0',
+                  f'{db} job escaped its source')
     check(standby.fenced(), 'Standby lost write protection')
     print(f'PASS {writer.name} -> {standby.name}. login replicated. '
           'Dev and QA remained local. Standby is read-only.', flush=True)
@@ -234,6 +263,7 @@ def rehearse_loss(active, spare):
     time.sleep(.5)
     check(monitor.poll() and monitor.active is spare, 'No automatic takeover')
     spare.sql("USE login; INSERT INTO replica_probe VALUES ('after_failure')")
+    spare.student('check-history-and-logout')
     active.start()
     active.wait_for_replica()
     spare.wait_for_replica()
@@ -241,10 +271,23 @@ def rehearse_loss(active, spare):
     check(active.fenced() and not monitor.poll(), 'Returning writer must stay read-only')
     check(active.sql("SELECT COUNT(*) FROM login.replica_probe WHERE marker='after_failure'") == '1',
           'Returned partner did not receive new data')
+    # Reading through loginDB would update the session, so query the protected partner directly.
+    check(active.sql("""USE login;
+        SELECT u.screenname, a.job_id, a.status, s.revoked_at IS NOT NULL
+        FROM users u JOIN sessions s ON s.user_id=u.id
+        JOIN applyweek_actions a ON a.user_id=u.id ORDER BY a.job_id""")
+          == 'alex\t101\tapplied\t1\nalex\t102\tdismissed\t1',
+          'History or logout missing after rejoin')
+    print('PASS read-only partner received applied, dismissed and logout records.', flush=True)
     print('PASS process loss, automatic takeover and read-only rejoin with new data.', flush=True)
 
 
 def run(root):
+    # Copy only application code, so even error handling cannot reach the live broker.
+    (root / 'logging').mkdir()
+    for name in ['login.php.inc', 'planner.php.inc', 'logging/events.php']:
+        shutil.copyfile(ROOT / name, root / name)
+    shutil.copyfile(ROOT / 'ha/replica_student.php', root / 'replica_student.php')
     a = Node(root, 'A', 8101)
     b = Node(root, 'B', 8102)
     try:
@@ -260,8 +303,10 @@ def run(root):
         a.wait_for_replica()
         b.wait_for_replica()
         switch_writer(b, a)
+        a.student('signup-and-save')
         verify(a, b)
         switch_writer(a, b)
+        b.student('resume-and-apply')
         verify(b, a)
         rehearse_loss(b, a)
     except (RuntimeError, subprocess.SubprocessError):
