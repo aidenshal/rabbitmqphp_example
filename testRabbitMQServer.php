@@ -8,18 +8,6 @@ require_once __DIR__ . '/get_host_info.inc';
 require_once __DIR__ . '/rabbitMQLib.inc';
 require_once __DIR__ . '/login.php.inc';
 
-function doLogin($username, $password)
-{
-    $db = new loginDB();
-    return $db->validateLogin($username, $password);
-}
-
-function doRegister($name, $username, $email, $password, $level, $keywords)
-{
-    $db = new loginDB();
-    return $db->registerUser($name, $username, $email, $password, $level, $keywords);
-}
-
 function requestProcessor($request)
 {
     try {
@@ -31,7 +19,7 @@ function requestProcessor($request)
     }
 }
 
-function dispatchRequest($request)
+function dispatchRequest($request, ?loginDB $db = null)
 {
     if (!is_array($request)
         || !is_string($request['type'] ?? null)) {
@@ -41,16 +29,17 @@ function dispatchRequest($request)
         ];
     }
 
-
     switch ($request['type']) {
         case 'login':
-            return doLogin(
+            $db ??= new loginDB();
+            return $db->validateLogin(
                 $request['username'] ?? '',
                 $request['password'] ?? ''
             );
 
         case 'register':
-            return doRegister(
+            $db ??= new loginDB();
+            return $db->registerUser(
                 $request['name'] ?? '',
                 $request['username'] ?? '',
                 $request['email'] ?? '',
@@ -60,24 +49,24 @@ function dispatchRequest($request)
             );
 
         case 'validate_session':
-            $db = new loginDB();
+            $db ??= new loginDB();
             return $db->validateSession($request['token'] ?? '');
 
         case 'logout':
-            $db = new loginDB();
+            $db ??= new loginDB();
             return $db->logoutSession($request['token'] ?? '');
 
         case 'import_jobs':
-            $db = new loginDB();
+            $db ??= new loginDB();
             return $db->importJobs($request['jobs'] ?? []);
 
         case 'get_jobs':
-            $db = new loginDB();
+            $db ??= new loginDB();
             return $db->getJobs($request['token'] ?? '');
 
         case 'save_preferences':
         case 'set_job_status':
-            $db = new loginDB();
+            $db ??= new loginDB();
             return $db->updatePlanner($request);
 
         default:
@@ -88,10 +77,13 @@ function dispatchRequest($request)
     }
 }
 
-$server = new rabbitMQServer(
-    __DIR__ . '/testRabbitMQ.ini',
-    'testServer'
-);
+// The integration test loads the same dispatcher without starting a live consumer.
+if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
+    $server = new rabbitMQServer(
+        __DIR__ . '/testRabbitMQ.ini',
+        'testServer'
+    );
 
-echo "testRabbitMQServer BEGIN".PHP_EOL;
-$server->process_requests('requestProcessor');
+    echo "testRabbitMQServer BEGIN".PHP_EOL;
+    $server->process_requests('requestProcessor');
+}
