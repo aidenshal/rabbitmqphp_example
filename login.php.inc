@@ -41,11 +41,15 @@ class loginDB
             }
         }
 
+        // A local Unix socket also lets the isolated test run without a TCP database port.
+        $socket = $config['socket'] ?? null;
         $this->logindb = new mysqli(
-            '127.0.0.1',
+            $socket ? 'localhost' : '127.0.0.1',
             $config['user'],
             $config['password'],
-            $config['database']
+            $config['database'],
+            0,
+            $socket
         );
 
         $this->logindb->set_charset('utf8mb4');

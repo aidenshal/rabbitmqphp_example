@@ -37,7 +37,7 @@ def check(value, message):
         raise RuntimeError(message)
 
 
-def check_site(work, port):
+def check_site(work, port, simulate_timeout=True):
     def browser():
         return build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
 
@@ -93,6 +93,9 @@ def check_site(work, port):
     page(b, 'logout.php', dict(csrf=logout), redirect='login.php')
     for path in ['dashboard.php', 'jobs.php', 'plan.php']:
         page(b, path, redirect='login.php')
+    if not simulate_timeout:
+        print('PASS HTTP signup, duplicate, login, different shortlists, save, apply, edit and logout')
+        return
     (work / 'simulate_timeout').touch()
     for path in ['jobs.php', 'dashboard.php', 'plan.php']:
         check('Synthetic' not in page(a, path, status=503), 'Hide internal error details')

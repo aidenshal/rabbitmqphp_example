@@ -1,0 +1,211 @@
+"""Ubuntu rehearsal with real PHP, MySQL and RabbitMQ. No production settings."""
+import os
+from pathlib import Path
+import secrets
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+
+from site_test import ROOT, check, check_site
+
+BROKER = "/usr/lib/rabbitmq/bin/rabbitmq-server"
+
+
+def port():
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        return listener.getsockname()[1]
+
+
+def wait_until(process, ready, name):
+    for _ in range(150):
+        check(process.poll() is None, name + " exited early")
+        if ready():
+            return
+        time.sleep(.2)
+    raise RuntimeError(name + " startup timed out")
+
+
+def accepts(number):
+    try:
+        with socket.create_connection(("127.0.0.1", number), timeout=.5):
+            return True
+    except OSError:
+        return False
+
+
+def exercise(home, processes, output):
+    env = {"PATH": "/usr/sbin:/usr/bin:/bin", "HOME": str(home), "LANG": "C.UTF-8",
+           "MYSQL_TEST_LOGIN_FILE": str(home / "unused")}
+    web, broker, epmd, dist = [port() for _ in range(4)]
+    check(len({web, broker, epmd, dist}) == 4, "Retry to reserve separate ports")
+
+    def start(args):
+        proc = subprocess.Popen(args, cwd=home, env=env, start_new_session=True,
+                                stdout=output, stderr=output)
+        processes.append(proc)
+        return proc
+
+    def execute(args, stdin="", deadline=40):
+        reply = subprocess.run(args, input=stdin, cwd=home, env=env, text=True,
+                               stdout=subprocess.PIPE, stderr=output, timeout=deadline)
+        check(reply.returncode == 0, "Failed lab step " + args[0])
+        return reply.stdout.strip()
+
+    for path in ("get_host_info.inc", "path.inc", "login.php.inc", "planner.php.inc",
+                 "rabbitMQLib.inc", "testRabbitMQServer.php", "logging/events.php",
+                 "datasource/collect_jobs.php", "datasource/collector_config.php"):
+        (home / path).parent.mkdir(exist_ok=True)
+        shutil.copyfile(ROOT / path, home / path)
+    (home / "host.ini").touch()
+    (home / "sample").mkdir()
+    for page in (ROOT / "sample").glob("*.php"):
+        shutil.copyfile(page, home / "sample" / page.name)
+
+    # New data directory, socket in a 0700 directory, no TCP listener.
+    sock = home / "lab.sock"
+    data = home / "data"
+    data.mkdir()
+    server = ["/usr/sbin/mysqld", "--no-defaults", f"--datadir={data}", f"--socket={sock}",
+              f"--pid-file={home}/my.pid", "--skip-networking", "--mysqlx=OFF",
+              "--performance-schema=OFF", "--innodb-buffer-pool-size=32M",
+              "--skip-log-bin", "--secure-file-priv=NULL"]
+    execute(server + ["--initialize-insecure"], deadline=90)
+    db = start(server)
+    wait_until(db, sock.is_socket, "MySQL")
+    client = ["mysql", "--no-defaults", "--protocol=socket", "--socket="+str(sock),
+              "--user=root", "--batch", "--skip-column-names"]
+    check(execute(client, "SELECT @@datadir,@@skip_networking") == str(data) + "/\t1",
+          "Expected a fresh private instance")
+    pw = secrets.token_hex(24)
+    schema = ''.join((ROOT / "sql" / file).read_text() + "\n" for file in
+                     ["000_accounts.sql", "001_applyweek_jobs.sql", "002_planner.sql"])
+    execute(client, "CREATE DATABASE lab CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; USE lab;\n"
+            + schema + f"CREATE USER 'student'@'localhost' IDENTIFIED BY '{pw}';"
+            + "GRANT SELECT, INSERT, UPDATE, DELETE ON lab.* TO 'student'@'localhost';")
+    private = home / "config/private"
+    private.mkdir(parents=True)
+    (private / "database.ini").write_text(f"user=student\npassword={pw}\ndatabase=lab\nsocket={sock}\n")
+
+    # This node has its own distribution port, cookie, schema, log, and process group.
+    (home / "plugins").write_text("[].\n")
+    (home / "isolated.env").touch()
+    key = secrets.token_hex(24)
+    (home / "rabbitmq.conf").write_text(f"""listeners.tcp.1 = 127.0.0.1:{broker}
+distribution.listener.interface = 127.0.0.1
+default_user = labuser
+default_pass = {key}
+default_vhost = applyweek_qa
+disk_free_limit.absolute = 100MB
+""")
+    env.update(ERL_EPMD_PORT=str(epmd), ERL_EPMD_ADDRESS="127.0.0.1",
+               RABBITMQ_NODENAME="awtest"+secrets.token_hex(4)+"@localhost",
+               RABBITMQ_DIST_PORT=str(dist), RABBITMQ_NODE_PORT=str(broker),
+               RABBITMQ_NODE_IP_ADDRESS="127.0.0.1", RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="+S 2:2",
+               RABBITMQ_CONF_ENV_FILE=str(home/"isolated.env"),
+               RABBITMQ_CONFIG_FILE=str(home/"rabbitmq.conf"),
+               RABBITMQ_MNESIA_BASE=str(home/"db"), RABBITMQ_LOG_BASE=str(home/"logs"),
+               RABBITMQ_PID_FILE=str(home/"broker.pid"), RABBITMQ_PLUGINS_EXPAND_DIR=str(home/"expanded"),
+               RABBITMQ_ENABLED_PLUGINS_FILE=str(home/"plugins"), ERL_CRASH_DUMP=str(home/"crash.dump"))
+    mapper = start(["epmd", "-port", str(epmd), "-address", "127.0.0.1"])
+    wait_until(mapper, lambda: accepts(epmd), "EPMD")
+    mq = start([BROKER])
+    wait_until(mq, lambda: accepts(broker), "RabbitMQ")
+    settings = f"""[testServer]
+BROKER_HOST = 127.0.0.1
+BROKER_PORT = {broker}
+USER = labuser
+PASSWORD = {key}
+VHOST = applyweek_qa
+EXCHANGE = testExchange
+QUEUE = testQueue
+EXCHANGE_TYPE = topic
+"""
+    (home/"testRabbitMQ.ini").write_text(settings)
+    (home/".config/applyweek").mkdir(parents=True)
+    (home/".config/applyweek/collector-qa.ini").write_text(settings)
+    connect = """$params=parse_ini_file('testRabbitMQ.ini',true)['testServer'];
+    $conn=new AMQPConnection(['host'=>'127.0.0.1','port'=>(int)$params['BROKER_PORT'],
+        'login'=>'labuser','password'=>$params['PASSWORD'],'vhost'=>'applyweek_qa']);
+    $conn->connect(); $ch=new AMQPChannel($conn);"""
+    execute(["php","-r",connect+"""
+        $e=new AMQPExchange($ch); $e->setName('testExchange'); $e->setType('topic');
+        $e->declareExchange();
+        foreach (['testQueue','applyweek.errors'] as $name) {
+            $q=new AMQPQueue($ch); $q->setName($name); $q->declareQueue();
+        }
+    """])
+    worker = start(["php", "testRabbitMQServer.php"])
+    webserver = start(["php", "-S", "127.0.0.1:"+str(web), "-t", "sample"])
+    wait_until(webserver, lambda: accepts(web), "PHP")
+    # Supply stable source records. The collector, broker and worker are real.
+    (home/"api.php").write_text("""<?php
+    class JobsAPI extends ArrayObject {
+        public $context;
+        private $body;
+        function stream_open($url,$mode,$options,&$opened) {
+            $this[0]='HTTP/1.1 200 OK';
+            $base=['agency'=>'NYC','posting_type'=>'External'];
+            $this->body=json_encode([
+                $base+['job_id'=>'11','business_title'=>'Network Technician','career_level'=>'Entry-Level'],
+                $base+['job_id'=>'12','business_title'=>'Design Intern','career_level'=>'Student']]);
+            return true;
+        }
+        function stream_read($length) {
+            $bytes=substr($this->body,0,$length);
+            $this->body=substr($this->body,$length);
+            return $bytes;
+        }
+        function stream_stat(){return [];}
+        function stream_eof(){return $this->body==='';}
+    }
+    stream_wrapper_unregister('https');
+    stream_wrapper_register('https',JobsAPI::class);
+    """)
+    for _ in range(2):
+        check(worker.poll() is None, "PHP worker stopped")
+        result = execute(["php", "-d", "auto_prepend_file=api.php",
+                          "datasource/collect_jobs.php", "--qa"])
+        check("Saved/updated 2" in result, "Collector confirmation")
+    check(execute(client, "SELECT COUNT(*) FROM lab.applyweek_jobs") == '2', "Idempotent import")
+    print("PASS duplicate imports over private RabbitMQ to MySQL")
+    check_site(home, web, simulate_timeout=False)
+    execute(["php", "-r", connect+"""
+        $q=new AMQPQueue($ch); $q->setName('applyweek.errors');
+        for ($i=0;$i<2;$i++) {
+            $m=$q->get(AMQP_AUTOACK);
+            if (!$m) exit(1);
+            $event=json_decode($m->getBody(),true);
+            if ($event['event']!=='registration_duplicate' || $event['environment']!=='qa'
+                || strlen($event['event_id'])!==32) exit(2);
+        }
+    """])
+    print("PASS both duplicate events delivered with QA tags and IDs")
+
+
+def stop(process):
+    if process.poll() is None:
+        os.killpg(process.pid, signal.SIGTERM)
+        try:
+            process.wait(timeout=12)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+
+
+if __name__ == "__main__":
+    check(os.geteuid() != 0 and sys.argv[1:] == ["--run"], "Run as a regular user with --run")
+    os.umask(0o077)
+    with TemporaryDirectory(prefix='aw-stack-', dir='/tmp') as temp:
+        procs = []
+        with (Path(temp)/"output.log").open('w') as output:
+            try:
+                exercise(Path(temp), procs, output)
+            finally:
+                for proc in reversed(procs):
+                    stop(proc)
+    print('PASS temporary services stopped')
