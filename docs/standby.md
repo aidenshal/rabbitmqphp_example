@@ -16,6 +16,8 @@ Install ha/web_monitor.py at /opt/applyweek/ha/web_monitor.py and systemd/applyw
 
 Run `python3 -B ha/replica_lab.py --run` as a regular user on Server 2 with MySQL 8.4. This creates two separate MySQL processes on temporary loopback ports. It generates fresh credentials, starts replication in both directions, and verifies that only the synthetic login marker moves. The test fences the current writer by making it read-only, waits for the partner to catch up, then allows writes on the partner. An error stops promotion. The files are temporary. Existing users, grants and server settings are never used.
 
+The exercise also stops its own active database process. The controller checks twice that its process is gone and confirms the spare has the last known transaction before allowing writes. It writes another marker, restarts the first process and verifies the returning partner stays read-only while it catches up. In this fixture the controller owns all writers and no requests are in flight. A real network outage gives much weaker evidence. The test cannot guarantee recovery of a last-minute write in a real power failure.
+
 ## Before a real host switch
 
 The four existing machines already have frontend, backend, broker and data collection roles. This project has no provisioned independent Production backup pair. Both lab processes on one host disappear if that host fails. Do not describe these tests as a Production failover. An extra process or two VMs sharing a laptop still share physical risks.

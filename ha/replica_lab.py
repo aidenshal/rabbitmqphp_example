@@ -194,6 +194,56 @@ def verify(writer, standby):
           'Dev and QA remained local. Standby is read-only.', flush=True)
 
 
+
+class LabWatchdog:
+    """In this closed exercise the test runner owns every possible writer."""
+
+    def __init__(self, active, spare):
+        self.active, self.spare = active, spare
+        self.misses = 0
+        self.last_commit = active.sql('SELECT @@GLOBAL.gtid_executed')
+        check(self.last_commit, 'No confirmed transactions')
+
+    def poll(self):
+        process = self.active.process
+        if process is not None and process.poll() is None:
+            # A failed query alone cannot prove the other writer is dead.
+            self.last_commit = self.active.sql('SELECT @@GLOBAL.gtid_executed')
+            self.misses = 0
+            return False
+        self.misses += 1
+        if self.misses < 2:
+            return False
+        # This is a process handle held by our lab controller. An unreachable
+        # remote host would need independent fencing before this step.
+        check(self.spare.fenced(), 'Spare was writable before promotion')
+        check(self.spare.sql(f"SELECT WAIT_FOR_EXECUTED_GTID_SET('{self.last_commit}', 5)") == '0',
+              'Standby missing a confirmed transaction')
+        self.spare.sql('SET GLOBAL super_read_only=OFF; SET GLOBAL read_only=OFF')
+        self.active, self.spare = self.spare, self.active
+        self.misses = 0
+        return True
+
+
+def rehearse_loss(active, spare):
+    # No other clients write in this fixture. Save the GTID of the final write.
+    monitor = LabWatchdog(active, spare)
+    check(not monitor.poll(), 'Healthy partner triggered a switch')
+    active.stop()
+    check(not monitor.poll() and spare.fenced(), 'A single miss must not promote')
+    time.sleep(.5)
+    check(monitor.poll() and monitor.active is spare, 'No automatic takeover')
+    spare.sql("USE login; INSERT INTO replica_probe VALUES ('after_failure')")
+    active.start()
+    active.wait_for_replica()
+    spare.wait_for_replica()
+    active.catch_up(spare)
+    check(active.fenced() and not monitor.poll(), 'Returning writer must stay read-only')
+    check(active.sql("SELECT COUNT(*) FROM login.replica_probe WHERE marker='after_failure'") == '1',
+          'Returned partner did not receive new data')
+    print('PASS process loss, automatic takeover and read-only rejoin with new data.', flush=True)
+
+
 def run(root):
     a = Node(root, 'A', 8101)
     b = Node(root, 'B', 8102)
@@ -213,6 +263,7 @@ def run(root):
         verify(a, b)
         switch_writer(a, b)
         verify(b, a)
+        rehearse_loss(b, a)
     except (RuntimeError, subprocess.SubprocessError):
         for node in (a, b):
             if node.log.is_file():
