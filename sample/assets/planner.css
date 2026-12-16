@@ -1,0 +1,298 @@
+/* The shared stylesheet supplies the colors, logo layout and buttons. */
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { line-height: 1.2; letter-spacing: -0.025em; }
+h2 { font-size: 23px; }
+h3 { font-size: 19px; }
+p { color: var(--soft); }
+:focus-visible {
+    outline: 3px solid #3489c8;
+    outline-offset: 3px;
+}
+
+/* Signed-in navigation */
+nav { margin-left: clamp(30px, 5vw, 70px); gap: clamp(18px, 2.6vw, 36px); }
+nav, nav a { height: 100%; }
+nav a, .logout, .location, .pay {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+nav a[aria-current] { box-shadow: inset 0 -3px var(--mint); }
+header form { margin-left: auto; }
+.logout {
+    padding: 10px 14px;
+    border: 1px solid #66847d;
+    border-radius: 10px;
+    color: white;
+    background: transparent;
+    font: inherit;
+    font-size: 15px;
+    cursor: pointer;
+}
+.logout:hover { background: #244b44; }
+
+/* The skyline stays on the right and fades into the welcome banner. */
+.welcome {
+    position: relative;
+    background: linear-gradient(110deg, #e1f5ed, #ccebdd);
+}
+.welcome::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(52%, 670px);
+    background: url("skyline.svg") no-repeat left bottom / 108% auto;
+    mask-image: linear-gradient(to right, transparent, black 24%);
+    pointer-events: none;
+}
+.greeting { width: 50%; padding: 38px 0 44px; }
+.location {
+    color: var(--deep);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+h1 {
+    font-size: clamp(32px, 3.6vw, 46px);
+    margin: 8px 0 10px;
+    overflow-wrap: anywhere;
+}
+/* Search controls and listing cards */
+.board { margin-block: 28px 48px; scroll-margin-top: 20px; }
+.results-bar a, .notice a, .tabs a { font-size: 15px; text-decoration: none; }
+.results-bar a:hover, .notice a:hover, .tabs a:hover { text-decoration: underline; }
+.notice {
+    color: var(--deep);
+    font-weight: 500;
+    background: #e3f6ec;
+    border-left: 4px solid var(--green);
+    margin-bottom: 22px;
+    padding: 14px 18px;
+}
+.notice a { margin-left: 6px; }
+.count {
+    display: inline-block;
+    padding: 1px 7px;
+    min-width: 22px;
+    font-size: 13px;
+    font-weight: 700;
+    border-radius: 20px;
+    text-align: center;
+    background: var(--mint);
+    color: var(--ink);
+}
+.card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 2px 5px #102f2d08;
+    overflow-wrap: anywhere;
+    padding: 22px;
+}
+.filters {
+    display: grid;
+    grid-template-columns: 2fr 1.25fr 1fr auto;
+    gap: 12px;
+    padding: 16px;
+    margin-bottom: 28px;
+}
+.filters label { min-width: 0; position: relative; }
+.filters svg {
+    position: absolute;
+    left: 14px;
+    top: 13px;
+    color: var(--soft);
+    pointer-events: none;
+}
+input[type="search"], input[type="text"], select {
+    font: inherit;
+    min-width: 0;
+    color: var(--ink);
+    background: white;
+    padding-inline: 12px;
+    width: 100%;
+    height: 46px;
+    border: 1px solid #b9ccc5;
+    border-radius: 10px;
+}
+input[type="search"] { padding-left: 42px; }
+button { font: inherit; }
+.filters .primary { padding-block: 9px; }
+.results-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+.reset {
+    padding: 4px 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+}
+.board a, .reset, summary { color: var(--green); font-weight: 600; }
+.reset:hover, summary:hover { text-decoration: underline; }
+.listings {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 18px;
+}
+.job-heading {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+}
+.job-heading svg {
+    flex: none;
+    padding: 10px;
+    border-radius: 12px;
+    color: var(--deep);
+    background: #e4f6ec;
+}
+.job-heading > div { min-width: 0; }
+.job-heading p { margin-top: 4px; font-size: 15px; }
+.facts {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    margin-block: 18px;
+}
+.pay { min-width: 0; font-size: 15px; font-weight: 500; }
+.pay svg { flex: none; color: var(--green); }
+.level {
+    font-size: 14px;
+    font-weight: 600;
+    background: #e4f6ec;
+    color: var(--deep);
+    padding: 4px 10px;
+    border-radius: 7px;
+}
+details { padding-top: 14px; border-top: 1px solid var(--line); font-size: 15px; }
+summary { cursor: pointer; width: fit-content; }
+details p { margin-top: 8px; }
+.message { text-align: center; padding: 46px 20px; }
+.message p { margin: 8px auto 18px; max-width: 440px; }
+.message svg { color: var(--green); margin-bottom: 12px; }
+.account { text-align: center; margin-top: 24px; font-size: 14px; overflow-wrap: anywhere; }
+[hidden] { display: none; }
+
+/* Weekly matches and preferences */
+.edit-preferences { display: none; }
+#preferences { scroll-margin-top: 20px; }
+.dashboard {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(288px, 1fr);
+    gap: 28px;
+    align-items: start;
+}
+.stack { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+aside h2 { font-size: 20px; margin-bottom: 10px; }
+aside p { font-size: 15px; }
+aside label {
+    display: block;
+    margin-block: 16px 5px;
+    font-weight: 600;
+    font-size: 15px;
+}
+#keyword-help, .hint { font-size: 14px; margin-top: 8px; }
+#preferences button { margin-top: 18px; width: 100%; }
+.guide details { padding-block: 12px; }
+.guide details:first-of-type { border: none; }
+.guide summary { color: var(--ink); }
+.guide summary::marker { color: var(--green); }
+
+/* Changes to a job go through ordinary POST forms. */
+.decision {
+    width: fit-content;
+    padding: 5px 10px;
+    border-radius: 8px;
+    margin-top: 14px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--deep);
+    background: #e4f6ec;
+}
+.applied { background: #eaf1ff; color: #244b92; }
+.dismissed { background: #eef0f2; color: #52616b; }
+.actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+}
+.actions button {
+    min-height: 42px;
+    padding: 9px 14px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.25;
+    gap: 6px;
+}
+.quiet {
+    background: transparent;
+    border: 0;
+    color: var(--soft);
+    margin-left: auto;
+    cursor: pointer;
+}
+.quiet:hover { text-decoration: underline; color: var(--ink); }
+.tabs {
+    display: flex;
+    gap: 28px;
+    margin-bottom: 24px;
+    border-bottom: 1px solid #bfd5cd;
+}
+.tabs a { padding-bottom: 14px; color: var(--soft); }
+.tabs a[aria-current] { color: var(--green); box-shadow: inset 0 -3px var(--green); }
+.tabs .count { background: #dfece7; margin-left: 4px; }
+.tabs [aria-current] .count { background: var(--mint); }
+.intro { margin: -4px 0 20px; }
+
+/* Keep the search fields usable on tablets and phones. */
+@media (max-width: 950px) {
+    .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .listings { grid-template-columns: 1fr; }
+}
+@media (max-width: 850px) {
+    .dashboard { grid-template-columns: 1fr; gap: 20px; }
+    .first-visit aside { display: contents; }
+    .first-visit #preferences { order: -1; }
+    .edit-preferences { display: block; margin: -4px 0 14px; font-size: 15px; }
+}
+@media (max-width: 770px) {
+    .header-inner { flex-wrap: wrap; height: auto; padding-top: 12px; }
+    .brand { font-size: 21px; gap: 6px; }
+    nav { order: 1; width: 100%; height: 52px; margin-left: 0; gap: clamp(10px, 5vw, 26px); }
+    .greeting { width: 100%; padding: 28px 0 0; }
+    .welcome { padding-bottom: 30%; }
+    .welcome::before { width: 100%; background-size: 100% auto; mask-image: none; }
+    .board { margin-block: 20px 36px; }
+    .card { padding: 18px; }
+    .message { padding-block: 36px; }
+    h2 { font-size: 20px; }
+}
+@media (min-width: 561px) and (max-width: 1100px) {
+    .actions button { padding-inline: 10px; font-size: 14px; }
+}
+@media (max-width: 560px) {
+    .filters { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; margin-bottom: 20px; }
+    .job-heading svg { width: 38px; height: 38px; padding: 7px; }
+    .job-heading { gap: 10px; }
+    .actions .primary { width: 100%; }
+    .actions .outline, .quiet { flex-grow: 1; }
+    .tabs { gap: 16px; }
+    nav { justify-content: space-between; gap: 6px; }
+    nav a { font-size: 14px; gap: 4px; }
+    .greeting h1 { font-size: 30px; }
+}
+@media (max-width: 375px) {
+    nav .count { display: none; }
+    .tabs a { font-size: 14px; }
+    .actions button { font-size: 14px; padding-inline: 8px; }
+}
