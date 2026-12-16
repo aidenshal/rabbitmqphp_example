@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 300" fill="none">
+  <title>Lower Manhattan and the Brooklyn Bridge at sunrise</title>
+  <defs>
+    <pattern id="windows" width="10" height="12" patternUnits="userSpaceOnUse">
+      <path d="M2 2h4v6H2z" fill="#efffe8" opacity=".42"/>
+    </pattern>
+    <pattern id="glass" width="7" height="10" patternUnits="userSpaceOnUse">
+      <path d="M2 0v10" stroke="#d1f4df" stroke-width="2" opacity=".48"/>
+    </pattern>
+    <pattern id="lights" width="14" height="10" patternUnits="userSpaceOnUse">
+      <path d="M1 2h9v3H1z" fill="#dbf2d5" opacity=".45"/>
+    </pattern>
+    <g id="tower">
+      <path fill="#20625d" fill-rule="evenodd" d="M-29 248v-133h-3v-6h5V99h10v5H-5v-5H5v5h12v-5h10v10h5v6h-3v133zm10-47h14v-48q-1-15-7-20-6 5-7 20zm24 0h14v-48q-1-15-7-20-6 5-7 20z"/>
+      <path stroke="#4a8c7d" stroke-width="3" d="M-26 119v107M0 117v105M23 118v106M-30 112h60"/>
+      <path fill="#144b4d" d="M-31 242v-17h62v17l7 6h-76zM-7 100h14v3H-7z"/>
+      <path d="M0 99V71" stroke="#246059" stroke-width="2"/>
+      <path d="M1 72l14 3-14 5z" fill="#36776c"/>
+    </g>
+    <g id="tree">
+      <path d="M0 0v-17" stroke="#216158" stroke-width="3"/>
+      <path d="M-11-14c-4-6-1-14 4-15-3-10 13-14 14-3 7 1 9 9 5 12 7 10-12 15-14 10-2 5-11 2-9-4" fill="currentColor"/>
+    </g>
+    <g id="gull" stroke="#245853" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-12-3Q-4-4 0 2Q3-5 12-6"/>
+    </g>
+  </defs>
+
+  <!-- Sky and distant buildings -->
+  <circle cx="622" cy="132" r="87" fill="#ffda86"/>
+  <path d="M203 109h120q-6-14-30-12-21-38-55-5-23-1-35 17m436-12h126q-3-10-30-10-24-26-52-4-32-4-44 14M831 58h111q-10-12-31-10-22-28-48-1-23 0-32 11" fill="#fcfff4" opacity=".8"/>
+  <g fill="#acdace">
+    <path d="M17 248v-39h27v-11h20v10h18v-28h18v-7h17v26h10v-32h30v9h12v22h19v-59h29v28h13v-14h33v26h9v-54h36v28h27v-37h16V99h21v93h22v-40h19v31h16v-44h13v-30h32v93h28v-80h18v-5h12v54h15v-11h24v-18h29v52h22v-24h18v18h13v-57h14v-6h9v5h15v48h12v-38h14v-18h15v-7h10v7h8v45h15v-21h49v42h10v-22h50v31h83v-45h67v92z"/>
+  </g>
+  <path fill="#85c3b4" d="M41 252v-20h78v-47h33v14h18v-18h32v28h19v-68h14v-17h5v17h13v63h23v-42h75v-30h15v26h21v48h22v-52h71v-16h17v9h11v37h15v-18h18v-62l10-7v-8l9-7 12 13v8l8 4v93h22v-37h33v33h56v-36h32v23h18v-8h25v30h76v-61h22v59h24v-28h33v45h160v40z"/>
+  <path fill="url(#windows)" d="M222 145h30v65h-30zm320-33h37v82h-37zm61 58h30v34h-30zm90-3h29v43h-29z"/>
+  <path stroke="#70afa3" d="M559 98V61" stroke-width="2"/>
+  <g fill="#548f86">
+    <path d="M93 251v-31h65v-18h11v-42h5v-2h22v39h29v-23h15v47h17v-32h32V143h21v-15h36v58h26v-14h58v-38h31v62h13v-31h38v17h15v-42h28v45h36v37h317v30z"/>
+    <path d="M304 135V88l4-8h14l3 6v47z"/>
+  </g>
+  <path fill="#81b9a6" d="M297 130h23V81h-10l-13 7z"/>
+  <path fill="url(#glass)" d="M298 90h25v94h-25zm26 42h20v49h-20zm204 12h27v48h-27z"/>
+  <path fill="url(#lights)" d="M171 163h23v53h-23zm27 37h23v20h-23zm281-32h31v30h-31z"/>
+
+  <!-- Stepped Art Deco tower -->
+  <path d="M410 78V16" stroke="#357267" stroke-width="2.5"/>
+  <path fill="#32796f" d="M373 215v-77h6v-33h6V89h10V73h5V59h6V43h8v16h6v14h5v16h9v16h6v33h7v77z"/>
+  <path fill="#72ad98" d="M379 196v-91h7V89h9V73h5V59h6V43h3v153z"/>
+  <path fill="#b0d3b5" d="M395 89V73h5V59h5v30z"/>
+  <path fill="url(#glass)" d="M381 110h56v93h-56zm7-17h44v13h-44z"/>
+  <path fill="#285f5e" d="M437 109h4v29h7v68h-11zm-24-19h6v112h-6z"/>
+  <path fill="#eddfaa" d="M393 90h3v107h-3zm10 0h3v107h-3z"/>
+  <path fill="#32736a" d="M379 106h61v4h-61zm16-19h31v4h-31z"/>
+  <path fill="#3e8279" d="M156 251v-29h32v-22h38v-11h19v-20h43v16h24v-33h13v-4h13v15h21v30h38v-14h32v17h15v-40h16v-41h13v-9h6V87h2v19h6v9h12v96h17v-21h54v24h18v-14h38v17h20v-30h11v-9h8v9h16v34h75v32z"/>
+  <path fill="#609989" d="M462 119h24v79h-24zm-211 52h28v26h-28zm63-16h21v46h-21z"/>
+  <path fill="url(#windows)" d="M460 122h34v81h-34zm-208 54h34v44h-34zm64-18h39v65h-39zm203 35h44v24h-44z"/>
+  <path fill="#215c58" d="M193 254v-32h61v-13h36v-16h27v27h19v-43h33v24h12v13h20v-18h42v19h11v-10h56v19h75v-6h58v9h104v33z"/>
+  <path fill="url(#lights)" d="M340 182h25v39h-25zm64 17h33v27h-33zm54 9h40v18h-40zm-194 7h38v10h-38z"/>
+
+  <!-- Pier, trees and water -->
+  <g color="#32776a">
+    <use href="#tree" x="114" y="248"/><use href="#tree" x="133" y="240"/>
+    <use href="#tree" x="142" y="246"/><use href="#tree" x="156" y="233"/>
+    <use href="#tree" x="171" y="243"/><use href="#tree" x="233" y="246"/>
+    <use href="#tree" x="518" y="247"/><use href="#tree" x="553" y="245"/>
+    <use href="#tree" x="540" y="245"/><use href="#tree" x="602" y="249"/>
+  </g>
+  <path fill="#77baad" d="M0 245h1040v55H0z"/>
+  <path stroke="#e6f4df" stroke-width="3" d="M290 255h140m42 8h79m84-8h99m215 12h43m-386 6h126m143 2h81m-62 15h113m-570-13h112m62-5h23"/>
+  <path stroke="#4b968a" stroke-width="4" d="M317 270h61m104-17h102m174 28h95m-99-21h90m-252 29h86m234-36h48m-183 12h30"/>
+
+  <!-- Bridge deck, suspension cables and pointed arch towers -->
+  <g stroke="#27635e" stroke-width="1.4">
+    <path d="M487 216v19m16-26v26m16-34v32m16-40v39m16-48v47m16-59v58m16-72v71m16-87v86m26-80v77m15-61v61m15-50v49m15-43v42m15-37v36m15-32v31m15-29v28m15-28v26m15-27v26m15-29v28m15-33v32m15-38v36m15-46v45m15-55v53m15-67v66m15-81v79m15-96v95m41-98v95m18-80v78m18-63v62m18-50v49m18-38v36m18-27v26m18-19v17m18-10v10"/>
+    <path stroke-width="4" d="M430 233Q552 201 610 124q128 159 268-19 65 74 162 94"/>
+    <path stroke-width="2" d="M436 238Q542 215 608 130q118 174 267-18 60 77 165 94"/>
+  </g>
+  <use href="#tower" transform="translate(609 40) scale(.83)"/>
+  <use href="#tower" x="882" y="0"/>
+  <path fill="#144c4a" d="M415 232l625-43v18l-625 34z"/>
+  <path stroke="#44877a" stroke-width="3" d="M445 237l595-38"/>
+  <path fill="#226357" d="M936 238l104-36v81h-40z"/>
+  <g color="#174f46"><use href="#tree" x="976" y="260"/><use href="#tree" x="993" y="246"/><use href="#tree" x="1030" y="221"/><use href="#tree" x="1014" y="234"/></g>
+  <g transform="translate(61 1)">
+    <use href="#gull" x="395" y="45"/><use href="#gull" transform="translate(425 65) scale(.76)"/>
+    <use href="#gull" transform="translate(461 36) scale(.55)"/>
+    <use href="#gull" transform="translate(732 87) scale(.63)"/>
+  </g>
+</svg>

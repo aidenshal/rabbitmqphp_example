@@ -120,7 +120,11 @@ nav a[aria-current="page"] {
 /* Left side artwork */
 .auth-art {
     background-color: #d7f0e7;
-    padding: 45px;
+    background-image: url("skyline.svg");
+    background-repeat: no-repeat;
+    background-position: center bottom;
+    background-size: 100% auto;
+    padding: 45px 45px 30%;
 }
 
 /* Right side login form */
@@ -185,7 +189,7 @@ nav a[aria-current="page"] {
     }
 
     .auth-art {
-        padding: 24px;
+        padding: 24px 24px 30%;
     }
 
     .auth-art h1 {
