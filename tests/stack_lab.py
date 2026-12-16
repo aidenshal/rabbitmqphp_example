@@ -78,10 +78,13 @@ def city_checks(home, web, webserver, client, execute):
                               ["lab_student_one", "lab_student_two"], print)
 
 
-def exercise(home, processes, output, city=False):
+def exercise(home, processes, output, city=False, demo=False):
     env = {"PATH": "/usr/sbin:/usr/bin:/bin", "HOME": str(home), "LANG": "C.UTF-8",
            "MYSQL_TEST_LOGIN_FILE": str(home / "unused")}
     web, broker, epmd, dist = [port() for _ in range(4)]
+    if demo:
+        web = 8091
+        check(not accepts(web), "Another preview already uses 8091")
     check(len({web, broker, epmd, dist}) == 4, "Retry to reserve separate ports")
 
     def start(args):
@@ -105,6 +108,12 @@ def exercise(home, processes, output, city=False):
     (home / "sample").mkdir()
     for page in (ROOT / "sample").glob("*.php"):
         shutil.copyfile(page, home / "sample" / page.name)
+
+    if demo:
+        shutil.copytree(ROOT / "sample/assets", home / "sample/assets")
+        # Use a unique cookie name so this site can't overwrite a Dev or QA session.
+        for page in (home / "sample").glob("*.php"):
+            page.write_text(page.read_text().replace("IT490_SESSION", "AW_DEMO_SESSION"))
 
     # New data directory, socket in a 0700 directory, no TCP listener.
     sock = home / "lab.sock"
@@ -185,6 +194,13 @@ EXCHANGE_TYPE = topic
     if city:
         city_checks(home, web, webserver, client, execute)
         check_events(execute, connect, 1)
+        if demo:
+            print("READY   http://127.0.0.1:8091/register.php")
+            print("Temporary demo, isolated accounts. Ends after 60 minutes or Control-C.")
+            until = time.monotonic() + 3600
+            while time.monotonic() < until:
+                check(all(service.poll() is None for service in processes), "Preview service stopped")
+                time.sleep(2)
         return
 
     # Supply stable source records. The collector, broker and worker are real.
@@ -247,14 +263,18 @@ def stop(process):
 
 
 if __name__ == "__main__":
-    check(os.geteuid() != 0 and sys.argv[1:] in (["--run"], ["--city"]),
-          "Run as a regular user with --run (fixtures) or --city (NYC Open Data)")
+    check(os.geteuid() != 0 and sys.argv[1:] in (["--run"], ["--city"], ["--demo"]),
+          "Run as a regular user with --run (fixtures) --city (NYC Open Data) or --demo (preview)")
+    def disconnect(*_):
+        raise SystemExit(0)
+    for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, disconnect)
     os.umask(0o077)
     with TemporaryDirectory(prefix='aw-stack-', dir='/tmp') as temp:
         procs = []
         with (Path(temp)/"output.log").open('w') as output:
             try:
-                exercise(Path(temp), procs, output, city=sys.argv[1] == "--city")
+                exercise(Path(temp), procs, output, city=sys.argv[1] in ("--city", "--demo"), demo=sys.argv[1] == "--demo")
             finally:
                 for proc in reversed(procs):
                     stop(proc)

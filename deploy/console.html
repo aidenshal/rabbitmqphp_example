@@ -272,13 +272,13 @@ function option(title,help,cmd){
 }
 let actions=command("systemctl status applyweek-qa-install.path --no-pager")+
             command("journalctl -u applyweek-qa-install.service -n 15 --no-pager");
-const release="python3 -B deploy/release.py ";
+const release="bash ~/git/applyweek-rollout/deploy/hosts/web.sh ";
 const v=build.version;
 if(built){
   actions+=option("Verify this archive","Compare with the expected SHA-256 below.<br><code>"+build.sha+"</code>",
                   "sha256sum ~/applyweek-packages/applyweek-frontend-"+v+".tar.gz");
   if(!data.busy && !ready && !data.rejected && data.watching && data.qa.version!==v)
-    actions+=option("Request QA installation","This replaces the active QA site. Verify the matching database and worker first.",release+"request "+v);
+    actions+=option("Request QA installation","Tests the active QA site with two new accounts after checking the worker and listings. A failed test queues the last approved version.",release+"qa "+v);
   if(ready && !approved && !data.rejected)
     actions+=option("Approve QA after testing","Only approve after the account, job and planner tests pass. This updates the rollback target.",release+"approve "+v);
   if(approved && !published && data.prod.version && data.prod.version!==v && data.prod.port===443 && data.prod.login===200)
