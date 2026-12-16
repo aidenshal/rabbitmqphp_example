@@ -68,13 +68,13 @@ TypesConfig /etc/mime.types
     config.write_text(base + site)
     command = ['/usr/sbin/apache2', '-f', str(config)]
 
-    def request(path, secure=True):
+    def request(path, secure=True, host='sample.test'):
         port = tls if secure else plain
         # Verify the DNS name in the certificate without changing DNS or /etc/hosts.
-        conn = http.client.HTTPConnection('sample.test', port, timeout=4)
+        conn = http.client.HTTPConnection(host, port, timeout=4)
         conn.sock = socket.create_connection(('127.0.0.1', port), timeout=4)
         if secure:
-            conn.sock = context.wrap_socket(conn.sock, server_hostname='sample.test')
+            conn.sock = context.wrap_socket(conn.sock, server_hostname=host)
         try:
             conn.request("GET", path)
             res = conn.getresponse()
@@ -108,7 +108,10 @@ TypesConfig /etc/mime.types
 
     try:
         gateway = apache()
-        check(request('/login.php', False)[:2] == (308, 'https://sample.test/login.php'), 'Redirect')
+        for host in ['sample.test', '192.168.64.7', '100.86.240.7']:
+            check(request('/login.php', False, host)[:2] == (308, 'https://' + host + '/login.php'),
+                  'Redirect to correct HTTPS host')
+            check(request('/login.php', True, host)[0] == 200, 'Certificate name ' + host)
         for path in ['/login.php', '/register.php', '/assets/style.css']:
             status, _, body = request(path)
             check(status == 200 and body and b'<?php' not in body, path)
