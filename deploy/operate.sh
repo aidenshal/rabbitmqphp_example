@@ -28,8 +28,8 @@ case "$action" in
     verify) source deploy/verify.sh ;;
     replica-install)
         remote 2 'sudo /usr/bin/python3 -IB deploy/db/standby.py install' ;;
-    replica-resume-init)
-        remote 2 'sudo /usr/bin/python3 -IB deploy/db/standby.py resume-init' ;;
+    replica-shutdown-check)
+        remote 2 'sudo /usr/bin/python3 -IB deploy/db/standby.py check-shutdown' ;;
     replica-check)
         remote 2 'sudo /usr/bin/python3 -IB /etc/applyweek-hsb/production_copy.py --compare' ;;
     finish) source deploy/finish.sh ;;
