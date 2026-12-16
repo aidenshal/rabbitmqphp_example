@@ -74,6 +74,12 @@ try {
     $db = new loginDB($conn);
     $a = account($db, 'planner_a');
     $b = account($db, 'planner_b');
+    $created = $db->registerUser('Student', 'planner_c', 'c@example.invalid',
+        'sample-only', 'Student', 'network');
+    check($created['ok'], 'Save preferences during registration');
+    $c = $db->validateLogin('planner_c', 'sample-only')['token'];
+    check(!$db->registerUser('Bad', 'planner_d', 'd@example.invalid',
+        'sample-only', 'Unexpected', '')['ok'], 'Reject bad preferences');
     $sample = [
         'posting_type' => 'External', 'career_level' => 'Entry-Level',
         'business_title' => 'Network technician', 'agency' => 'City IT'
@@ -85,6 +91,7 @@ try {
         ['job_id' => '13', 'career_level' => 'Student'] + $sample
     ];
     check(($db->importJobs($jobs)['processed'] ?? 0) === 4, 'Import sample jobs');
+    check(ids($db->getJobs($c), 'recommendations') === ['13'], 'Student receives a different plan');
     check($db->getJobs($a)['recommendations'] === [], 'Defaults yield no suggestions');
     foreach ([$a, $b] as $token) {
         $saved = $db->updatePlanner([

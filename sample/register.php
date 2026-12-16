@@ -28,6 +28,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
         $response = $client->send_request([
             'type' => 'register',
+            'career_level' => $_POST['career_level'] ?? '',
+            'keywords' => $_POST['keywords'] ?? '',
             'name' => $name,
             'username' => $username,
             'email' => $email,
@@ -123,6 +125,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     autocomplete="new-password"
                     required
                 >
+
+                <details class="signup-preferences">
+                    <summary>Set job preferences (optional)</summary>
+                    <label for="career_level">Career level</label>
+                    <select name="career_level" id="career_level">
+                        <option value="">Any level</option>
+                        <option>Student</option>
+                        <option>Entry-Level</option>
+                    </select>
+                    <label for="keywords">Keywords</label>
+                    <input id="keywords" name="keywords" maxlength="120"
+                           placeholder="network, data, parks" aria-describedby="keyword-help">
+                    <small id="keyword-help">Separate phrases with commas. You can edit these on your dashboard.</small>
+                </details>
 
                 <button type="submit" class="primary">Create Account</button>
 

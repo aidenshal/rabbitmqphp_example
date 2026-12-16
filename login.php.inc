@@ -118,8 +118,14 @@ class loginDB
         $name,
         $username,
         $email,
-        $password
+        $password,
+        $careerLevel = '',
+        $keywords = ''
     ): array {
+        $preferences = WeeklyPlanner::cleanPreferences($careerLevel, $keywords);
+        if ($preferences === null) {
+            return ['ok' => false, 'message' => 'Check your career level and keywords.'];
+        }
         if (!is_string($name)
             || !is_string($username)
             || !is_string($email)
@@ -135,10 +141,10 @@ class loginDB
         $email = strtolower(trim($email));
 
         // No username character pattern or minimum length.
-        if ($username === '') {
+        if ($username === '' || strlen($username) > 32) {
             return [
                 'ok' => false,
-                'message' => 'Enter a username.'
+                'message' => 'Enter a username up to 32 bytes.'
             ];
         }
 
@@ -168,12 +174,16 @@ class loginDB
             ];
         }
 
+        $started = false;
         try {
             $passwordHash = password_hash(
                 $password,
                 PASSWORD_DEFAULT
             );
 
+            // Save both records together so a failed preference insert never leaves half a signup.
+            $this->logindb->begin_transaction();
+            $started = true;
             $stmt = $this->logindb->prepare(
                 'INSERT INTO users (name, screenname, email, password)
                  VALUES (?, ?, ?, ?)'
@@ -188,13 +198,27 @@ class loginDB
             );
 
             $stmt->execute();
+            $userId = (int) $stmt->insert_id;
             $stmt->close();
+
+            if ($careerLevel !== '' || $preferences['keywords'] !== '') {
+                $planner = new WeeklyPlanner($this->logindb, $userId);
+                $planner->savePreferences($careerLevel, $preferences['keywords']);
+            }
+            $this->logindb->commit();
 
             return [
                 'ok' => true,
                 'message' => 'Account created. You can now log in.'
             ];
         } catch (Throwable $error) {
+            if ($started) {
+                try {
+                    $this->logindb->rollback();
+                } catch (Throwable $rollbackError) {
+                    return $this->serverError('register', $rollbackError);
+                }
+            }
             if ($error instanceof mysqli_sql_exception
                 && (int) $error->getCode() === 1062) {
 		require_once __DIR__ . '/prod_error_publisher.php';

@@ -14,10 +14,10 @@ function doLogin($username, $password)
     return $db->validateLogin($username, $password);
 }
 
-function doRegister($name, $username, $email, $password)
+function doRegister($name, $username, $email, $password, $level, $keywords)
 {
     $db = new loginDB();
-    return $db->registerUser($name, $username, $email, $password);
+    return $db->registerUser($name, $username, $email, $password, $level, $keywords);
 }
 
 function requestProcessor($request)
@@ -44,7 +44,9 @@ function requestProcessor($request)
                 $request['name'] ?? '',
                 $request['username'] ?? '',
                 $request['email'] ?? '',
-                $request['password'] ?? ''
+                $request['password'] ?? '',
+                $request['career_level'] ?? '',
+                $request['keywords'] ?? ''
             );
 
         case 'validate_session':
