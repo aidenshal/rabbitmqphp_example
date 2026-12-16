@@ -1,0 +1,12 @@
+[Unit]
+Description=ApplyWeek Dev website
+After=network.target
+
+[Service]
+User=aiden_shal
+WorkingDirectory=/home/aiden_shal/applyweek-dev-frontend
+ExecStart=/usr/bin/php -S 127.0.0.1:8085 -t sample
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

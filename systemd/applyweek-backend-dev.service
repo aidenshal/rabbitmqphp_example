@@ -1,0 +1,18 @@
+[Unit]
+Description=ApplyWeek Dev backend RabbitMQ listener
+Wants=network-online.target
+After=network-online.target mysql.service
+Requires=mysql.service
+
+[Service]
+Type=simple
+User=aiden_shal
+WorkingDirectory=/home/aiden_shal/applyweek-dev-backend
+ExecStart=/usr/bin/php /home/aiden_shal/applyweek-dev-backend/testRabbitMQServer.php
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

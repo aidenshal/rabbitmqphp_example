@@ -18,19 +18,29 @@ if (!is_string($token) ||
     exit('Invalid logout request. Reload the dashboard and try again.');
 }
 
+chdir(dirname(__DIR__));
 require_once __DIR__ . '/../path.inc';
 require_once __DIR__ . '/../get_host_info.inc';
 require_once __DIR__ . '/../rabbitMQLib.inc';
 
-$client = new rabbitMQClient(
-    __DIR__ . '/../testRabbitMQ.ini',
-    'testServer'
-);
+try {
+    $client = new rabbitMQClient(
+        __DIR__ . '/../testRabbitMQ.ini',
+        'testServer'
+    );
 
-$response = $client->send_request([
-    'type' => 'logout',
-    'token' => $token
-]);
+    $response = $client->send_request([
+        'type' => 'logout',
+        'token' => $token
+    ], throwOnError: true);
+    if (!is_array($response) || !is_bool($response['ok'] ?? null)
+        || ($response['error'] ?? '') === 'server_error') {
+        throw new RuntimeException('Backend unavailable');
+    }
+} catch (Throwable $error) {
+    http_response_code(503);
+    exit('This service is temporarily unavailable. Please try again later.');
+}
 
 if (!is_array($response) ||
     ($response['ok'] ?? false) !== true) {

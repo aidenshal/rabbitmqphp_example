@@ -16,22 +16,30 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         require_once $projectRoot . '/get_host_info.inc';
         require_once $projectRoot . '/rabbitMQLib.inc';
 
-        $client = new rabbitMQClient(
-            $projectRoot . '/testRabbitMQ.ini',
-            'testServer'
-        );
+        try {
+            $client = new rabbitMQClient(
+                $projectRoot . '/testRabbitMQ.ini',
+                'testServer'
+            );
 
-        $request = [
-            'type' => 'login',
-            'username' => $username,
-            'password' => $password,
-            'message' => 'Web form login attempt'
-        ];
+            $request = [
+                'type' => 'login',
+                'username' => $username,
+                'password' => $password,
+                'message' => 'Web form login attempt'
+            ];
 
-        $response = $client->send_request($request);
+            $response = $client->send_request($request, throwOnError: true);
+            if (!is_array($response) || !is_bool($response['ok'] ?? null)
+                || ($response['error'] ?? '') === 'server_error') {
+                throw new RuntimeException('Backend unavailable');
+            }
+        } catch (Throwable $error) {
+            http_response_code(503);
+            exit('This service is temporarily unavailable. Please try again later.');
+        }
 
-        if (is_array($response) &&
-            ($response['ok'] ?? false) === true &&
+        if ($response['ok'] &&
             is_string($response['token'] ?? null)) {
             setcookie('IT490_SESSION', $response['token'], [
                 'expires' => time() + 1800,

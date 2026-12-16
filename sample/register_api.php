@@ -71,6 +71,7 @@ if (!is_readable($rabbitLibrary) || !is_readable($rabbitConfig)) {
 }
 
 try {
+    chdir($projectRoot);
     require_once $rabbitLibrary;
     if (!class_exists('rabbitMQClient')) {
         throw new RuntimeException('RabbitMQ client class was not loaded.');
@@ -82,11 +83,12 @@ try {
         'username' => $username,
         'email' => $email,
         'password' => $password,
-        'confirm_password' => $confirmation,
-        'client_ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
-    ]);
+        'name' => post_text('name'),
+    ], throwOnError: true);
+    if (is_array($backendResponse) && ($backendResponse['error'] ?? '') === 'server_error') {
+        throw new RuntimeException('Backend unavailable');
+    }
 
-    // Accept the most common response shapes while your group settles on one contract.
     $success = $backendResponse === true
         || (is_array($backendResponse) && ($backendResponse['ok'] ?? false) === true);
 

@@ -1,0 +1,9 @@
+[Unit]
+Description=Collect ApplyWeek qa listings each day
+
+[Timer]
+OnCalendar=*-*-* 12:20:00 America/New_York
+Persistent=true
+
+[Install]
+WantedBy=timers.target

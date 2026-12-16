@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Release overview · ApplyWeek</title>
+<style>
+:root{--ink:#102f2d;--muted:#526765;--green:#08785e;--mint:#80e3b9;--line:#dce5e1;--page:#f5f8f7}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;background:var(--page)}
+a{color:inherit;text-decoration:none}
+button{color:inherit;font:inherit;cursor:pointer;border:0;background:none;padding:0}
+button:hover,button:focus-visible,a:hover{color:var(--green)}
+:focus-visible{outline:3px solid #378ed2;outline-offset:3px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.1;letter-spacing:-.05em;margin:10px 0 14px}
+h2{font-size:20px;line-height:1.3;letter-spacing:-.03em}
+p,small,footer,.muted{color:var(--muted)}
+small{font-size:13px}
+code,.mono{font:14px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+.wrap{width:min(1120px,91%);margin:auto}
+.row,.brand,.badge,.copy{display:flex;align-items:center;gap:10px}
+.row{justify-content:space-between}
+header{background:var(--ink);color:white}
+header .row{min-height:72px;gap:48px}
+.brand{font-size:23px;font-weight:750;letter-spacing:-.04em}
+nav{display:flex;gap:28px;font-size:14px;font-weight:600;color:#d5e1de;flex:1}
+header a:hover{color:var(--mint)}
+header small{color:#c6e8db}
+.eyebrow{font-weight:700;letter-spacing:.15em;font-size:11px;text-transform:uppercase;color:var(--green)}
+.hero{background:linear-gradient(118deg,#e3f6ee,#cae9df)}
+.hero .wrap{position:relative;padding:42px 0 84px}
+.hero .wrap:after{content:"";position:absolute;bottom:48px;right:0;width:50%;aspect-ratio:1040/300;background:url(data:image/svg+xml;base64,SKYLINE_DATA) center/contain no-repeat;mask-image:linear-gradient(90deg,transparent,#000 14%,#000 93%,transparent)}
+.hero p{max-width:50%;font-size:16px}
+main.wrap{margin-top:-48px}
+.panel{border:1px solid var(--line);box-shadow:0 4px 14px #0d392708;background:white;border-radius:18px;min-width:0;overflow:hidden}
+.space{padding:22px 26px}
+.summary>.row{flex-wrap:wrap}
+.progress{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0 2px;padding:0;list-style:none}
+li{min-width:0}
+.step{display:flex;align-items:center;font-weight:650;gap:10px}
+.step:after{content:"";flex:1;border-top:2px dashed #cfdbd6}
+li:last-child .step:after{display:none}
+.icon{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#edf1f0;color:#566a65;font-size:13px;flex-shrink:0}
+.done .icon{background:var(--green);color:white}
+.done .step:after{border-top:2px solid #8edabb}
+li small{display:block;padding:4px 0 0 36px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px}
+.env h2{display:flex;align-items:center;gap:10px}
+.env h2 svg{color:var(--green)}
+svg{display:block;flex-shrink:0}
+.badge{display:inline-flex;gap:6px;padding:4px 10px;border-radius:20px;background:#edf1f0;color:#425550;white-space:nowrap;font-size:12px;font-weight:650}
+.badge:before{content:"";height:6px;width:6px;background:currentColor;border-radius:50%}
+.good{background:#def7eb;color:#075e4c}
+.wait{background:#fff3d9;color:#885310}
+.bad{background:#ffe7e4;color:#a5312b}
+.version{font-size:34px;font-weight:700;letter-spacing:-.04em;margin:16px 0 10px;line-height:1.2}
+.identity{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.copy{gap:6px;font-size:13px;color:var(--green)}
+.copy:hover{text-decoration:underline}
+code{overflow-wrap:anywhere}
+.chip{background:#f5f8f7;border-radius:6px;padding:3px 7px;color:#385852;font-size:13px}
+.probes{margin:18px 0 0;border-top:1px solid var(--line);padding-top:10px}
+.probes .row{padding:4px 0;font-size:14px}
+dt{color:var(--muted)}
+dd{margin:0;text-align:right;font-weight:600}
+.pass{color:#08785e}
+.warn{color:#8c530a}
+.lower{grid-template-columns:1.2fr 1fr;align-items:start}
+select{max-width:46%;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:13px;padding:7px;background:white;color:var(--ink)}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:14px}
+th{color:var(--muted);background:#f7faf9;font-size:11px;font-weight:650;letter-spacing:.05em;text-transform:uppercase}
+th,td{padding:11px 10px;border-bottom:1px solid var(--line)}
+:is(th,td):first-child{padding-left:24px}
+:is(th,td):last-child{padding-right:24px;text-align:right}
+td small{display:block;font-size:12px}
+td .narrow{display:none}
+tbody tr:last-child td{border-bottom:0}
+.history-foot{padding:14px 24px;border-top:1px solid var(--line);font-weight:600;color:var(--green);font-size:14px}
+#commands{background:var(--ink);color:white;border-color:var(--ink)}
+#commands p{color:#c5ded7;margin:10px 0 18px;font-size:14px}
+#commands .cmd{padding:14px;background:#092120;border:1px solid #31504e;border-radius:9px;align-items:start;margin-bottom:12px}
+#commands .copy{color:var(--mint)}
+#commands details{font-size:14px;color:#e8f2ef;border-top:1px solid #31504e;padding-top:12px;margin-top:16px}
+summary{cursor:pointer;font-weight:600}
+#commands code{font-size:13px}
+footer.wrap{padding:25px 0 34px;font-size:13px}
+#notice{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:10px 18px;background:#162f2c;color:white;border-radius:9px;box-shadow:0 3px 15px #0002}
+#notice:empty,[hidden]{display:none}
+@media(max-width:960px){
+  .lower{grid-template-columns:1fr}
+  header .row{gap:24px}nav{gap:14px}
+  header small{font-size:12px}
+  .hero .wrap:after{width:46%}
+  li small{padding-left:0}
+}
+@media(max-width:780px){
+  header .row{min-height:62px;flex-wrap:wrap;gap:4px;padding:12px 0}
+  nav{order:3;flex-basis:100%;gap:24px;margin-top:8px}
+  .brand{font-size:20px}
+  .hero .wrap{padding:26px 0 62px}
+  .hero p{font-size:14px}
+  .grid{grid-template-columns:1fr;gap:14px;margin-top:14px}
+  .space{padding:18px}
+  .progress{grid-template-columns:1fr 1fr;gap:18px 10px}
+  .step:after{display:none}
+  .summary .row{gap:4px}
+  li small{font-size:12px}
+}
+@media(max-width:560px){
+  .hero .wrap{padding-bottom:38%}
+  .hero .wrap:after{width:100%}
+  .hero p{max-width:none}
+  header small{max-width:135px;text-align:right}
+  .step{font-size:14px;gap:6px}
+  h2{font-size:18px}
+  .icon{width:22px;height:22px}
+  .probes .row{font-size:13px}
+  th,td{padding:10px 4px;font-size:12px}
+  :is(th,td):first-child{padding-left:12px}
+  :is(th,td):last-child{padding-right:12px}
+  .badge{font-size:11px;padding:4px 7px}
+  td .badge:before{display:none}
+  .history-foot{padding:12px}
+  #commands .cmd{padding:10px}
+  footer.row{flex-wrap:wrap}
+}
+@media(max-width:390px){
+  .hero .wrap{padding-bottom:41%}
+  .space{padding:15px}
+  header small{max-width:105px}
+  th:nth-child(3),td:nth-child(3){display:none}
+  td .narrow{display:block}
+}
+@media print{
+  nav,.copy,#commands,.history-foot{display:none}
+  .panel{break-inside:avoid}
+  .grid{grid-template-columns:1fr 1fr}
+  .lower{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap row">
+  <a href="#overview" class="brand"><svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true">
+    <rect x="2" y="6" width="36" height="32" rx="9" fill="#80e3b9"/>
+    <path d="M12 3v7 M28 3v7" stroke="#80e3b9" stroke-width="4" stroke-linecap="round"/>
+    <path d="M11 23l6 6 12-13" stroke="#102f2d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </svg>ApplyWeek</a>
+  <nav><a href="#overview">Overview</a><a href="#history">History</a><a href="#commands">Commands</a></nav>
+  <small id="time"></small>
+</div></header>
+<div id="overview" class="hero"><div class="wrap">
+  <div class="eyebrow">Frontend delivery</div>
+  <h1>Release overview</h1>
+  <p>Follow one package from the build to Production.</p>
+</div></div>
+<main class="wrap">
+  <section class="panel space summary">
+    <div class="row"><h2 id="build"></h2><small id="progressText"></small></div>
+    <ol class="progress"></ol>
+  </section>
+  <div class="grid" id="environments"></div>
+  <div class="grid lower">
+    <section id="history" class="panel">
+      <div class="row space"><h2>Release history</h2>
+        <select aria-label="Filter history by environment"><option value="">All sites</option><option>QA</option><option>Production</option></select>
+      </div>
+      <table><thead><tr><th>Time · UTC</th><th>Version</th><th>Site</th><th>Decision</th></tr></thead><tbody></tbody></table>
+      <div class="history-foot"><button id="more" type="button"></button><p id="empty" hidden>No decisions recorded.</p></div>
+    </section>
+    <section id="commands" class="panel space">
+      <h2>Operator commands</h2>
+      <p>Run from the reviewed checkout on Server 1. Copying a command never changes the site.</p>
+    </section>
+  </div>
+</main>
+<footer class="wrap row"><span>Offline snapshot · Generate a new report after each change.</span><a href="#overview">Back to top ↑</a></footer>
+<div id="notice" role="status"></div>
+<script>
+const data = RELEASE_DATA;
+const $ = selector => document.querySelector(selector);
+const build = data.package;
+const [built, ready, approved, published] = data.stages;
+const paths = {
+  copy:"M9 9h11v12H9z M5 15H3V3h12v2",
+  qa:"M9 3h6m-5 0v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M8 13h8",
+  prod:"M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0M2 12h20M12 2q-9 10 0 20q9-10 0-20",
+};
+function icon(name,size=21){
+  return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>';
+}
+function copy(label,value){
+  return '<button type="button" class="copy" title="Copy '+label+'" data-copy="'+value+'">'+icon("copy",15)+label+'</button>';
+}
+let timer;
+document.addEventListener("click",async event=>{
+  const button=event.target.closest("[data-copy]");
+  if(!button)return;
+  try {
+    await navigator.clipboard.writeText(button.dataset.copy);
+    $("#notice").textContent="Copied to clipboard";
+    clearTimeout(timer);
+    timer=setTimeout(()=>$("#notice").textContent="",2200);
+  }catch(error){
+    window.prompt("Select and copy the text",button.dataset.copy);
+  }
+});
+$("#time").textContent="Snapshot · "+data.time;
+$("#build").textContent=build.version?"Latest build · v"+build.version:"No local build found";
+$("#progressText").textContent=data.stages.filter(Boolean).length+" of 4 stages confirmed";
+const labels=[
+  ["Build",built?"Archive checked":"Check package"],
+  ["QA site",data.busy?"Installing":data.rejected?"Rejected":ready?"Files and HTTP match":"Awaiting verification"],
+  ["Approval",approved?"Digest approved":"Review required"],
+  ["Production",published?"Same archive served":"Awaiting verification"]
+];
+$(".progress").innerHTML=labels.map(([title,note],i)=>{
+  const done=data.stages[i];
+  return '<li class="'+(done?'done':'')+'"><div class="step"><span class="icon">'+(done?"✓":i+1)+'</span>'+title+'</div><small>'+note+'</small></li>';
+}).join("");
+function row(name,pass,yes,no){
+  return '<div class="row"><dt>'+name+'</dt><dd class="'+(pass?"pass":"warn")+'">'+(pass?yes:no)+'</dd></div>';
+}
+function card(key){
+  const site=data[key], qa=key==="qa";
+  const online=site.login===200;
+  const matched=site.version && site.version===site.served;
+  const status=!online?"Check login":matched?"Serving":"Check version";
+  const actual=site.served?"v"+site.served:"Unconfirmed";
+  const version=site.version?"v"+site.version:"Unknown";
+  const extra=qa?
+    row("QA watcher",data.watching,"Active","Check service")+
+    row("Last approval",data.approval_matches, "v"+data.approval,data.approval?"v"+data.approval:"Unavailable"):
+    row("HTTPS",site.port===443,"Certificate verified","Unverified")+
+    row("HTTP redirect",site.redirect,"Redirect observed","Missing");
+  const identity=(site.commit?'<code class="chip" title="'+site.commit+'">'+site.commit.slice(0,8)+'</code>':"")+
+    (site.sha?copy("SHA-256 · "+site.sha.slice(0,10)+"…",site.sha):"<small>Digest unavailable</small>");
+  return '<section class="panel space env"><div class="row"><h2>'+icon(key)+(qa?"QA":"Production")+'</h2>'+
+    '<span class="badge '+(online&&matched?"good":"wait")+'">'+status+'</span></div>'+
+    '<div class="version">'+actual+'</div><div class="identity">'+identity+'</div><dl class="probes">'+
+    row("Login page", online,"HTTP 200",site.login?"HTTP "+site.login:"Unavailable")+
+    (site.has_plan?row("Signed-out planner",[302,303].includes(site.planner),"Redirect observed",site.planner?"HTTP "+site.planner:"Unavailable"):"")+
+    row("Installed version",matched,version,version)+
+    row("Files vs. archive",site.verified,"Exact match","Unverified")+extra+'</dl></section>';
+}
+$("#environments").innerHTML=card("qa")+card("prod");
+let expanded=false;
+function historyRows(){
+  const filter=$("select").value;
+  const rows=data.history.filter(item=>!filter||item.stage===filter);
+  $("tbody").innerHTML=rows.slice(0,expanded?rows.length:5).map(item=>{
+    const tone={GOOD:"good",FAIL:"bad",PROMOTE:"good",ROLLBACK:"wait"}[item.action];
+    return '<tr><td>'+item.time.slice(0,10)+'<small>'+item.time.slice(11)+'</small></td><td title="'+item.sha+'">'+
+      item.version+'<small class="narrow">'+item.stage+'</small></td><td>'+item.stage+'</td><td><span class="badge '+tone+'">'+item.action+'</span></td></tr>';
+  }).join("");
+  $("#more").textContent=expanded?"Show recent decisions":"Show all "+rows.length+" decisions";
+  $("#more").hidden=rows.length<=5;
+  $("#empty").hidden=rows.length>0;
+  $(".history-foot").hidden=rows.length>0&&rows.length<=5;
+}
+$("#more").onclick=()=>{expanded=!expanded;historyRows()};
+$("select").onchange=()=>{expanded=false;historyRows()};
+historyRows();
+
+function command(text){
+  return '<div class="cmd row"><code>'+text+'</code>'+copy("Copy",text)+'</div>';
+}
+function option(title,help,cmd){
+  return '<details><summary>'+title+'</summary><p>'+help+'</p>'+command(cmd)+'</details>';
+}
+let actions=command("systemctl status applyweek-qa-install.path --no-pager")+
+            command("journalctl -u applyweek-qa-install.service -n 15 --no-pager");
+const release="bash ~/git/applyweek-rollout/deploy/hosts/web.sh ";
+const v=build.version;
+if(built){
+  actions+=option("Verify this archive","Compare with the expected SHA-256 below.<br><code>"+build.sha+"</code>",
+                  "sha256sum ~/applyweek-packages/applyweek-frontend-"+v+".tar.gz");
+  if(!data.busy && !ready && !data.rejected && data.watching && data.qa.version!==v)
+    actions+=option("Request QA installation","Tests the active QA site with two new accounts after checking the worker and listings. A failed test queues the last approved version.",release+"qa "+v);
+  if(ready && !approved && !data.rejected)
+    actions+=option("Approve QA after testing","Only approve after the account, job and planner tests pass. This updates the rollback target.",release+"approve "+v);
+  if(approved && !published && data.prod.version && data.prod.version!==v && data.prod.port===443 && data.prod.login===200)
+    actions+=option("Promote after sign-off","This changes the Production website. Check the backup, migration, worker and approval first.",release+"promote "+v);
+}
+if(data.previous && data.prod.version && data.previous!==data.prod.version)
+  actions+=option("Check rollback target","The previous Production version was v"+data.previous+". Confirm the destination before switching back.",
+                  "readlink -f /srv/applyweek/prod/published/previous");
+$("#commands").insertAdjacentHTML("beforeend",actions);
+</script>
+</body>
+</html>

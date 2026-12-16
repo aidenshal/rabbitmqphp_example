@@ -221,7 +221,7 @@ class rabbitMQClient
         return false;
     }
 
-    function send_request($message)
+    function send_request($message, $throwOnError = false)
     {
         $uid = uniqid();
         $json_message = json_encode($message);
@@ -287,6 +287,11 @@ class rabbitMQClient
 
             return $response;
         } catch (Exception $e) {
+            // Let the collector report a failed request to systemd.
+            if ($throwOnError) {
+                throw $e;
+            }
+
             die(
                 "failed to send message to exchange: "
                 . $e->getMessage()

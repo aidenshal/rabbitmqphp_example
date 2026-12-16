@@ -204,3 +204,18 @@ nav a[aria-current="page"] {
         font-size: 26px;
     }
 }
+
+.signup-preferences { margin-bottom: 18px; }
+.signup-preferences summary { color: var(--deep); font-weight: 600; cursor: pointer; }
+.signup-preferences label { margin-top: 14px; }
+.signup-preferences select {
+    width: 100%;
+    background: white;
+    color: inherit;
+    font: inherit;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+}
+.auth-form .signup-preferences input { margin-bottom: 4px; }
+.signup-preferences small { color: var(--soft); }

@@ -9,7 +9,12 @@ if (PHP_SAPI !== 'cli') {
 $root = dirname(__DIR__);
 chdir($root);
 
+require_once __DIR__ . '/collector_config.php';
 try {
+    [$environment, $configPath] = collectorOptions(
+        array_slice($argv, 1), $root, (string) getenv('HOME')
+    );
+    echo "Collector target: $environment" . PHP_EOL;
     $query = http_build_query([
         '$where' => "posting_type = 'External' AND career_level in ('Student', 'Entry-Level')",
         '$order' => 'posting_updated DESC, job_id ASC',
@@ -61,7 +66,7 @@ try {
     }
 
     // Preview tests the API without contacting RabbitMQ.
-    if (in_array('--preview', $argv, true)) {
+    if ($environment === 'preview') {
         exit(0);
     }
 
@@ -70,17 +75,20 @@ try {
     require_once $root . '/rabbitMQLib.inc';
 
     $client = new rabbitMQClient(
-        $root . '/testRabbitMQ.ini',
+        $configPath,
         'testServer'
     );
 
     $response = $client->send_request([
         'type' => 'import_jobs',
         'jobs' => $jobs
-    ]);
+    ], throwOnError: true);
 
     if (!is_array($response)
-        || ($response['ok'] ?? false) !== true) {
+        || ($response['ok'] ?? false) !== true
+        || !is_int($response['processed'] ?? null)
+        || $response['processed'] < 1
+        || $response['processed'] > count($jobs)) {
         throw new RuntimeException('The worker did not confirm the import.');
     }
 
@@ -88,6 +96,10 @@ try {
         . ' postings.' . PHP_EOL;
 
 } catch (Throwable $error) {
+    if (isset($configPath)) {
+        require_once $root . '/logging/events.php';
+        applyweekEvent('collector_failed', $configPath);
+    }
     fwrite(STDERR, 'Collector failed: ' . $error->getMessage() . PHP_EOL);
     exit(1);
 }

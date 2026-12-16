@@ -1,0 +1,23 @@
+[Unit]
+Description=Select a healthy ApplyWeek web node for Apache
+After=network.target
+
+[Service]
+Type=simple
+# The gateway must be able to read the selected origin across service namespaces.
+User=applyweek-router
+Group=applyweek-router
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
+RuntimeDirectory=applyweek-route-map
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=restart
+ExecStart=/usr/bin/python3 /opt/applyweek/ha/web_monitor.py
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

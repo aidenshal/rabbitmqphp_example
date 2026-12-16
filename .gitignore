@@ -1,2 +1,7 @@
 /testRabbitMQ.ini
 /config/private/
+*.ini
+*.pem
+*.key
+*.password
+__pycache__/

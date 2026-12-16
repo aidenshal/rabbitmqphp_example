@@ -2,13 +2,22 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/planner.php.inc';
+require_once __DIR__ . '/logging/events.php';
+
 class loginDB
 {
     private mysqli $logindb;
 
-    public function __construct()
+    public function __construct(?mysqli $connection = null)
     {
         mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+
+        if ($connection !== null) {
+            $this->logindb = $connection;
+            $this->logindb->set_charset('utf8mb4');
+            return;
+        }
 
         $configPath = __DIR__ . '/config/private/database.ini';
         $config = @parse_ini_file(
@@ -32,11 +41,15 @@ class loginDB
             }
         }
 
+        // A local Unix socket also lets the isolated test run without a TCP database port.
+        $socket = $config['socket'] ?? null;
         $this->logindb = new mysqli(
-            '127.0.0.1',
+            $socket ? 'localhost' : '127.0.0.1',
             $config['user'],
             $config['password'],
-            $config['database']
+            $config['database'],
+            0,
+            $socket
         );
 
         $this->logindb->set_charset('utf8mb4');
@@ -110,8 +123,14 @@ class loginDB
         $name,
         $username,
         $email,
-        $password
+        $password,
+        $careerLevel = '',
+        $keywords = ''
     ): array {
+        $preferences = WeeklyPlanner::cleanPreferences($careerLevel, $keywords);
+        if ($preferences === null) {
+            return ['ok' => false, 'message' => 'Check your career level and keywords.'];
+        }
         if (!is_string($name)
             || !is_string($username)
             || !is_string($email)
@@ -127,10 +146,10 @@ class loginDB
         $email = strtolower(trim($email));
 
         // No username character pattern or minimum length.
-        if ($username === '') {
+        if ($username === '' || strlen($username) > 32) {
             return [
                 'ok' => false,
-                'message' => 'Enter a username.'
+                'message' => 'Enter a username up to 32 bytes.'
             ];
         }
 
@@ -160,12 +179,16 @@ class loginDB
             ];
         }
 
+        $started = false;
         try {
             $passwordHash = password_hash(
                 $password,
                 PASSWORD_DEFAULT
             );
 
+            // Save both records together so a failed preference insert never leaves half a signup.
+            $this->logindb->begin_transaction();
+            $started = true;
             $stmt = $this->logindb->prepare(
                 'INSERT INTO users (name, screenname, email, password)
                  VALUES (?, ?, ?, ?)'
@@ -180,17 +203,30 @@ class loginDB
             );
 
             $stmt->execute();
+            $userId = (int) $stmt->insert_id;
             $stmt->close();
+
+            if ($careerLevel !== '' || $preferences['keywords'] !== '') {
+                $planner = new WeeklyPlanner($this->logindb, $userId);
+                $planner->savePreferences($careerLevel, $preferences['keywords']);
+            }
+            $this->logindb->commit();
 
             return [
                 'ok' => true,
                 'message' => 'Account created. You can now log in.'
             ];
         } catch (Throwable $error) {
+            if ($started) {
+                try {
+                    $this->logindb->rollback();
+                } catch (Throwable $rollbackError) {
+                    return $this->serverError('register', $rollbackError);
+                }
+            }
             if ($error instanceof mysqli_sql_exception
                 && (int) $error->getCode() === 1062) {
-		require_once __DIR__ . '/prod_error_publisher.php';
-		publishProdRegistrationDuplicate();
+                applyweekEvent('registration_duplicate', __DIR__ . '/testRabbitMQ.ini');
                 return [
                     'ok' => false,
                     'message' => 'That username or email is already in use.'
@@ -286,6 +322,17 @@ class loginDB
         }
     }
 
+    // Release checks need only the schema version and whether a job exists.
+    public function plannerReady(): array
+    {
+        $this->logindb->query('SELECT career_level, keywords FROM applyweek_preferences LIMIT 0');
+        $this->logindb->query('SELECT week_start, status FROM applyweek_actions LIMIT 0');
+        $jobs = $this->logindb->query(
+            'SELECT 1 FROM applyweek_jobs WHERE first_collected_at IS NOT NULL LIMIT 1'
+        );
+        return ['ok' => true, 'planner' => 1, 'populated' => $jobs->num_rows === 1];
+    }
+
     public function getJobs($token): array
     {
         try {
@@ -295,50 +342,42 @@ class loginDB
                 return $session;
             }
 
-            $result = $this->logindb->query(
-                'SELECT job_id, data, collected_at
-                 FROM applyweek_jobs
-                 ORDER BY collected_at DESC, job_id DESC
-                 LIMIT 50'
-            );
-
-            $jobs = [];
-
-            while ($row = $result->fetch_assoc()) {
-                $data = json_decode(
-                    $row['data'],
-                    true,
-                    512,
-                    JSON_THROW_ON_ERROR
-                );
-
-                if (!is_array($data)) {
-                    throw new RuntimeException(
-                        'Invalid stored job data.'
-                    );
-                }
-
-                $jobs[] = [
-                    'job_id' => $row['job_id'],
-                    'title' => $data['business_title'] ?? 'Untitled',
-                    'agency' => $data['agency'] ?? 'Not listed',
-                    'career_level' => $data['career_level'] ?? 'Not listed',
-                    'salary_from' => $data['salary_range_from'] ?? null,
-                    'salary_to' => $data['salary_range_to'] ?? null,
-                    'salary_frequency' => $data['salary_frequency'] ?? '',
-                    'collected_at' => $row['collected_at']
-                ];
-            }
-
-            $result->free();
-
+            $planner = new WeeklyPlanner($this->logindb, $session['user_id']);
             return [
                 'ok' => true,
-                'username' => $session['username'],
-                'jobs' => $jobs
-            ];
+                'username' => $session['username']
+            ] + $planner->getJobs();
         } catch (Throwable $error) {
             return $this->serverError('get_jobs', $error);
+        }
+    }
+
+    public function updatePlanner(array $request): array
+    {
+        $session = $this->validateSession($request['token'] ?? '');
+        if (!$session['ok']) {
+            return $session;
+        }
+
+        try {
+            // Never use a user ID or username supplied by the browser.
+            $planner = new WeeklyPlanner($this->logindb, $session['user_id']);
+            switch ($request['type'] ?? '') {
+                case 'save_preferences':
+                    return $planner->savePreferences(
+                        $request['career_level'] ?? null,
+                        $request['keywords'] ?? null
+                    );
+                case 'set_job_status':
+                    return $planner->setJobStatus(
+                        $request['job_id'] ?? null,
+                        $request['status'] ?? null
+                    );
+                default:
+                    return ['ok' => false, 'error' => 'invalid_request'];
+            }
+        } catch (Throwable $error) {
+            return $this->serverError('update_planner', $error);
         }
     }
 
@@ -396,11 +435,13 @@ class loginDB
                 );
             }
 
+            // Refresh the details on repeat imports, keeping the original arrival date.
             $stmt = $this->logindb->prepare(
-                'INSERT INTO applyweek_jobs (job_id, data, collected_at)
-                 VALUES (?, ?, UTC_TIMESTAMP())
+                'INSERT INTO applyweek_jobs (job_id, data, collected_at, first_collected_at)
+                 VALUES (?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())
                  ON DUPLICATE KEY UPDATE
                      data = ?,
+                     first_collected_at = COALESCE(first_collected_at, collected_at),
                      collected_at = UTC_TIMESTAMP()'
             );
 
@@ -441,6 +482,7 @@ class loginDB
         string $operation,
         Throwable $error
     ): array {
+        applyweekEvent($operation . '_failed', __DIR__ . '/testRabbitMQ.ini');
         error_log(
             'ApplyWeek ' . $operation . ' failed: '
             . get_class($error)
