@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/planner.php.inc';
+require_once __DIR__ . '/logging/events.php';
 
 class loginDB
 {
@@ -221,8 +222,7 @@ class loginDB
             }
             if ($error instanceof mysqli_sql_exception
                 && (int) $error->getCode() === 1062) {
-		require_once __DIR__ . '/prod_error_publisher.php';
-		publishProdRegistrationDuplicate();
+                applyweekEvent('registration_duplicate', __DIR__ . '/testRabbitMQ.ini');
                 return [
                     'ok' => false,
                     'message' => 'That username or email is already in use.'
@@ -467,6 +467,7 @@ class loginDB
         string $operation,
         Throwable $error
     ): array {
+        applyweekEvent($operation . '_failed', __DIR__ . '/testRabbitMQ.ini');
         error_log(
             'ApplyWeek ' . $operation . ' failed: '
             . get_class($error)

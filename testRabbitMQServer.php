@@ -22,6 +22,17 @@ function doRegister($name, $username, $email, $password, $level, $keywords)
 
 function requestProcessor($request)
 {
+    try {
+        return dispatchRequest($request);
+    } catch (Throwable $error) {
+        applyweekEvent('backend_unavailable', __DIR__ . '/testRabbitMQ.ini');
+        return ['ok' => false, 'error' => 'server_error',
+                'message' => 'The service is temporarily unavailable.'];
+    }
+}
+
+function dispatchRequest($request)
+{
     if (!is_array($request)
         || !is_string($request['type'] ?? null)) {
         return [
@@ -30,7 +41,6 @@ function requestProcessor($request)
         ];
     }
 
-    echo "Received request type: " . $request['type'] . PHP_EOL;
 
     switch ($request['type']) {
         case 'login':

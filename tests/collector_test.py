@@ -21,7 +21,7 @@ def check(case, args, code, message, target="testhost"):
 
 with TemporaryDirectory() as scratch:
     work = Path(scratch)
-    for name in ["datasource/collect_jobs.php", "datasource/collector_config.php",
+    for name in ["datasource/collect_jobs.php", "datasource/collector_config.php", "logging/events.php",
                  "path.inc", "get_host_info.inc", "rabbitMQLib.inc", "tests/collector_stubs.php"]:
         (work / name).parent.mkdir(parents=True, exist_ok=True)
         copyfile(root / name, work / name)

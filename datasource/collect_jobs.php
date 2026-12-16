@@ -96,6 +96,10 @@ try {
         . ' postings.' . PHP_EOL;
 
 } catch (Throwable $error) {
+    if (isset($configPath)) {
+        require_once $root . '/logging/events.php';
+        applyweekEvent('collector_failed', $configPath);
+    }
     fwrite(STDERR, 'Collector failed: ' . $error->getMessage() . PHP_EOL);
     exit(1);
 }
