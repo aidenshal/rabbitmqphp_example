@@ -52,11 +52,11 @@ def prepare(home, number):
     (home / "fixture.json").write_text(json.dumps(data))
 
 
-def start_broker(home, processes, log):
+def start_broker(home, processes, log, setup=prepare):
     number, epmd, dist = [port() for _ in range(3)]
     check(len({number, epmd, dist}) == 3 and min(number, epmd, dist) > 10000,
           "Retry for distinct high ports")
-    prepare(home, number)
+    setup(home, number)
     (home / "plugins").write_text("[].\n")
     (home / "isolated.env").touch()
     (home / "rabbitmq.conf").write_text(f"""listeners.tcp.1 = 127.0.0.1:{number}
