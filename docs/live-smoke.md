@@ -35,3 +35,9 @@ A pass returns exit code 0. Check the private summary in `~/applyweek-deploy/che
 Check the matching duplicate event on the log mirrors separately. Also use the browser to test interactive search and mobile layout. The script does not execute JavaScript.
 
 To test the checker without any live services, run `python3 -B tests/live_smoke_test.py`.
+
+## Browser test with a disposable database
+
+From the Mac checkout, run `bash deploy/demo.sh` and leave that window open. After READY appears, run `node tests/jobs_browser.js` from the same checkout in a second window with Chrome installed and the Playwright package available to Node.
+
+The browser checks a marker unique to the temporary stack on port 8091 before submitting forms. It registers a temporary student, signs in and checks current jobs at 320, 390, 768 and 1366 pixels. It tests a job ID, agency, career level, combined search, no results, clearing filters and a saved filter after a job action. It marks a job applied, finds it in History, signs out and checks the redirect. Stop the preview with Control-C to discard the temporary accounts.

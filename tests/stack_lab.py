@@ -198,6 +198,8 @@ EXCHANGE_TYPE = topic
         city_checks(home, web, webserver, client, execute)
         check_events(execute, connect, 1)
         if demo:
+            # Only the disposable preview has this marker. The browser test checks it before signup.
+            (home / "sample" / "demo-only.txt").write_text("ApplyWeek temporary demo\n")
             print("READY   http://127.0.0.1:8091/register.php")
             print("Temporary demo, isolated accounts. Ends after 60 minutes or Control-C.")
             until = time.monotonic() + 3600
