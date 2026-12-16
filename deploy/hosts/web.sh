@@ -23,6 +23,9 @@ case "$1" in
         install -m 0700 --backup=numbered deploy/qa/install.sh "$qa/install.sh"
         ;;
     qa)
+        dev=$HOME/applyweek-deploy/dev
+        cmp "$dev/smoke-passed" "$dev/last-installed"
+        grep -Fqx "$version $(sha256sum "$HOME/applyweek-packages/applyweek-frontend-$version.tar.gz" | cut -c1-64)" "$dev/smoke-passed"
         php tools/readiness.php qa
         release request "$version"
         for attempt in {1..60}; do

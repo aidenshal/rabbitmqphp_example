@@ -19,6 +19,7 @@ restore() {
     trap - ERR
     if [[ $previous ]]; then
         user ln -sfnT "$previous" "$base/current"
+        user bash -c 'printf "%s %s\n" "$(cat "$1/current/sample/version.txt")" "$(cat "$1/current/PACKAGE_SHA256")" > "$1/last-installed"' _ "$base"
     else
         mv "$drop/50-applyweek.conf" "$drop/50-applyweek.disabled"
     fi
@@ -32,4 +33,5 @@ systemctl daemon-reload
 systemctl restart applyweek-dev-web
 sleep 1
 user python3 -B tests/live_smoke.py dev --version "$1" --run
+user cp "$base/last-installed" "$base/smoke-passed"
 trap - ERR
