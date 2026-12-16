@@ -41,12 +41,22 @@ try {
                 strtoupper(implode(', ', $rights)), $schema, $table, $m[1], $m[2]);
             continue;
         }
+        // MySQL lists SELECT, INSERT and UPDATE per column, but DELETE is
+        // table-wide. EXPLAIN checks that permission without deleting a row.
+        $columnRights = array_diff($rights, ['delete']);
         $result = $db->query("SELECT privileges FROM information_schema.columns
             WHERE table_schema=DATABASE() AND table_name='$table'");
-        $ok = $result->num_rows > 0;
+        $ok = $result->num_rows === ($table === 'applyweek_actions' ? 5 : 3);
         foreach ($result as $row) {
             $have = explode(',', strtolower($row['PRIVILEGES'] ?? $row['privileges']));
-            if (array_diff($rights, $have)) {
+            if (array_diff($columnRights, $have)) {
+                $ok = false;
+            }
+        }
+        if ($ok && in_array('delete', $rights, true)) {
+            try {
+                $db->query('EXPLAIN DELETE FROM applyweek_actions WHERE 1 = 0');
+            } catch (mysqli_sql_exception $error) {
                 $ok = false;
             }
         }
