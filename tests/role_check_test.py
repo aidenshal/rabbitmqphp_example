@@ -99,6 +99,24 @@ class RoleCheckTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit.command(state, "/usr/bin/python3 /opt/applyweek/logging/mirror.py prod")
 
+    def test_replica_requires_checkpoint_and_filters_from_one_run(self):
+        base = "applyweek-hsb-check"
+        first = "PASS login only, no Dev or QA schema. I/O and SQL running. TLS enabled."
+        last = "PASS read-only, Unix socket only. Applied through binlog.000058 123"
+        self.entries = [row(base, first), row(base, last)]
+        daemon = {"ExecStart": "{ argv[]=/usr/sbin/mysqld --defaults-file=/etc/applyweek-hsb/standby.conf ; }"}
+        checker = {"ExecStart": "{ argv[]=/usr/bin/python3 -IB /etc/applyweek-hsb/production_copy.py --health ; }"}
+        def unit(name, *args, **options):
+            return checker if name == base else daemon
+        with patch.object(audit, "service", side_effect=unit):
+            self.assertIn("checkpoint verified", audit.replica())
+            self.entries[1] = row(base, last, run="b")
+            with self.assertRaises(ValueError):
+                audit.replica()
+            self.entries = [row(base, first), row(base, "FAIL checkpoint not reached")]
+            with self.assertRaises(ValueError):
+                audit.replica()
+
     def test_no_stale_or_wrong_collector_results(self):
         base = "applyweek-collector@dev"
         self.entries = [row(base, "Collector target: dev"), row(base, "Saved/updated 20 postings.")]

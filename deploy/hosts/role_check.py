@@ -1,4 +1,4 @@
-"""Read-only D07/D09/D13 evidence. Run as the regular operator on each server."""
+"""Read-only D07/D09/D11/D13 evidence. Run as the regular operator on each server."""
 import ast
 import json
 import os
@@ -157,6 +157,19 @@ def recent(base, limit=MAX_AGE):
     return messages, age
 
 
+def replica():
+    daemon = service("applyweek-hsb", "applyweek-hsb")
+    command(daemon, "/usr/sbin/mysqld --defaults-file=/etc/applyweek-hsb/standby.conf")
+    base = "applyweek-hsb-check"
+    state = service(base, "", scheduled=True)
+    command(state, "/usr/bin/python3 -IB /etc/applyweek-hsb/production_copy.py --health")
+    messages, age = recent(base)
+    require(len(messages) == 2)
+    require(messages[0] == "PASS login only, no Dev or QA schema. I/O and SQL running. TLS enabled.")
+    require(re.fullmatch(r"PASS read-only, Unix socket only\. Applied through [a-zA-Z0-9_.-]+ [0-9]+", messages[1]))
+    return f"one read-only receiver, login schema, local socket, TLS and checkpoint verified {age}s ago"
+
+
 def mirror(env):
     base = "applyweek-mirror@" + env
     state = service(base, "applyweek-logs", scheduled=True)
@@ -217,8 +230,10 @@ def main():
         print("Run as the regular operator on an ApplyWeek server with no arguments.")
         return 2
     role = roles[host]
-    print("ApplyWeek", host, "— D07, D09 and D13")
+    print("ApplyWeek", host, "— D07, D09, D11 and D13")
     results = [check(f"{env} {role.__name__}", role, env) for env in VHOST]
+    if role == worker:
+        results.append(check("Production replica", replica))
     if role == writer:
         results.append(check("snapshot publisher", publisher))
     else:

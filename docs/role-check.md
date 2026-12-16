@@ -1,4 +1,4 @@
-# Checking each server for D07, D09 and D13
+# Checking each server for D07, D09, D11 and D13
 
 Run this from the checkout on each Ubuntu server as the regular operator. Servers 1 to 3 use `~/git/applyweek-rollout`. Server 4 uses `~/git/applyweek-collector-fix`.
 
@@ -11,7 +11,7 @@ The script reads local settings, systemd properties and the system journal. It d
 | Server | What a pass demonstrates |
 | --- | --- |
 | 1 | Dev and QA run from their own release directories on different ports with different RabbitMQ virtual hosts. Both Production Apache origins use the Production document root. The check verifies the Production configuration link only. The private file belongs to the web service. |
-| 2 | Each running worker uses the expected working directory, linked settings, virtual host and database name. Production uses `testhost` and `login`. Dev and QA each use their own names. |
+| 2 | Each running worker uses the expected working directory, linked settings, virtual host and database name. Production uses `testhost` and `login`. Dev and QA each use their own names. The read-only receiver is running. Its latest health check reached a primary checkpoint and confirmed the login schema, TLS and local socket. Use the [private comparison](production-replica.md) for row equality. |
 | 3 | Each active log writer has its own environment and virtual host mapping. The latest journaled publisher run reported all three snapshots together within three minutes. |
 | 4 | Three enabled, active timers trigger distinct collectors. Each uses its own environment flag and virtual host. The latest journaled import for each reported a positive saved count within 26 hours. |
 
