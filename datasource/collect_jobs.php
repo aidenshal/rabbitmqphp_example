@@ -77,7 +77,7 @@ try {
     $response = $client->send_request([
         'type' => 'import_jobs',
         'jobs' => $jobs
-    ]);
+    ], throwOnError: true);
 
     if (!is_array($response)
         || ($response['ok'] ?? false) !== true) {
