@@ -6,7 +6,7 @@
 
     @return parsed ini machine information
 */
-function getHostInfo(array $extra = NULL)
+function getHostInfo(?array $extra = NULL)
 {
     $machine;
     $machine = parse_ini_file("host.ini",$process_sections=true);
