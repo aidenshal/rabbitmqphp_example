@@ -25,13 +25,27 @@ class ReleaseChecks(unittest.TestCase):
     def test_public_pages(self):
         client = Mock()
         client.page.side_effect = ["1.0.12", '<form action="login.php">',
-                                   '<form action="register.php">', None, None, None]
+                                   '<form action="register.php"><select name="career_level"></select>'
+                                   '<input name="keywords"></form>', None, None, None]
         smoke.check_pages(client, "prod", "1.0.12", False, print)
         self.assertEqual([call.args for call in client.page.call_args_list],
                          [(page,) for page in ("version.txt", "login.php", "register.php", *smoke.PRIVATE)])
         client.page.side_effect = ["1.0.11"]
         with self.assertRaises(smoke.Failed):
             smoke.check_pages(client, "qa", "1.0.12", True, print)
+
+    def test_stale_php_after_switch(self):
+        login = '<form action="login.php"></form>'
+        old = '<form action="register.php"></form>'
+        client = Mock()
+        client.page.side_effect = ["1.0.10", login, old, None, None]
+        smoke.check_pages(client, "prod", None, False, print)
+        self.assertEqual(client.page.call_count, 5)
+        for body in (old, '<?php echo "unexpected source"; ?>' + old,
+                     '<form action="register.php"><select name="career_level"></select></form>'):
+            client.page.side_effect = ["1.0.12", login, body]
+            with self.assertRaises(smoke.Failed):
+                smoke.check_pages(client, "prod", "1.0.12", False, print)
 
     def test_account_flow(self):
         # Use the actual PHP templates with the existing fake backend.

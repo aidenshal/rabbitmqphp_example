@@ -97,17 +97,28 @@ class Browser:
 
 
 def check_pages(browser, env, expected, run, report):
-    pages = PRIVATE
+    planner = True
     if env != "dev" or expected:
         version = browser.page("version.txt").strip()
         check(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "Invalid release number")
         check(not expected or version == expected, "Wrong live version")
         report("PASS live version " + version)
-        if tuple(map(int, version.split("."))) < (1, 0, 12):
-            check(not run, "The planner needs version 1.0.12 or later")
-            pages = PRIVATE[:2]
+        planner = tuple(map(int, version.split("."))) >= (1, 0, 12)
+        check(planner or not run, "The planner needs version 1.0.12 or later")
+    pages = PRIVATE if planner else PRIVATE[:2]
     for path in ("login.php", "register.php"):
-        check(f'<form action="{path}"' in browser.page(path), f"Missing form on {path}")
+        html = browser.page(path)
+        check("<?php" not in html and "<?=" not in html, f"Unrendered PHP on {path}")
+        marker = f'<form action="{path}"'
+        check(marker in html, f"Missing form on {path}")
+        if path == "register.php":
+            # version.txt can change while an Apache process still serves old PHP.
+            form, end, _ = html.partition(marker)[2].partition("</form>")
+            check(end, "Incomplete registration form")
+            for field in ("career_level", "keywords"):
+                check((f'name="{field}"' in form) == planner,
+                      "Registration preferences disagree with the live release")
+            report("PASS registration form matches the release")
     for path in pages:
         browser.page(path, redirect="login.php")
     report(f"PASS signup and login forms, {len(pages)} protected pages")
