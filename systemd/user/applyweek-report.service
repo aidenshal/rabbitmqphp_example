@@ -1,0 +1,10 @@
+[Unit]
+Description=Build a private ApplyWeek release overview
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/git/applyweek-rollout
+ExecStart=/usr/bin/bash deploy/hosts/web.sh report
+TimeoutStartSec=45
+UMask=0077
+NoNewPrivileges=yes

@@ -30,3 +30,9 @@ open ~/git_codex/ApplyWeek-Release.html
 The generator uses loopback connections to QA on port 8083 and Production on ports 443 and 80. It sends no credentials, does not follow redirects and never skips certificate verification. The report is written privately outside the site. Keep it out of the public document root.
 
 Run `python3 -B tests/console_test.py` to check approval, promotion, rollback, stale files, unavailable HTTPS and omission of free-form log notes in temporary directories.
+
+### Automatic refresh on Server 1
+
+From ~/git/applyweek-rollout run `bash deploy/hosts/report.sh` as the release owner. The user-level timer updates the private file every two minutes while the operator's user service manager runs. It selects the local public certificate when available. This does not open a listening port or turn on automatic promotion. To pause it use `systemctl --user disable --now applyweek-report.timer`.
+
+On the Mac run `bash ~/git_codex/ApplyWeek/deploy/refresh.sh` and reopen ~/git_codex/ApplyWeek-Release.html. The script asks Server 1 for a new snapshot and replaces the local file only after a successful transfer.
