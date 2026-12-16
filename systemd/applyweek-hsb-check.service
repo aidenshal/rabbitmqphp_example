@@ -1,0 +1,16 @@
+[Unit]
+Description=Verify the ApplyWeek receiver, SQL applier, filters and binary log checkpoint
+After=applyweek-hsb.service mysql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /etc/applyweek-hsb/production_copy.py --health
+TimeoutStartSec=55
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+UMask=0077
+ProtectHome=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+LimitCORE=0
