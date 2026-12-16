@@ -13,13 +13,17 @@ open ../ApplyWeek-Release.html
 
 This reads services and release records, checks each public site and refreshes the private dashboard. The browser visit still needs a personal account. The command never submits credentials to the website or triggers an import. Compare host clocks before comparing log times. A clock warning is independent of the deployment result.
 
+## Production copy on Server 2
+
+The read-only copy is installed. Run `bash deploy/operate.sh replica-check` on the Mac for an administrator comparison or `python3 -IB deploy/hosts/role_check.py` on Server 2 for the latest timed result. See the [receiver guide](production-replica.md). The replica is a separate service with its own files. Writer changes are reserved for the isolated lab. Review changes to the five-table schema and check the receiver before and after future migrations.
+
 ## Review and source control
 
 The review branch is `review/applyweek`. The Mac checkout is `~/git_codex/ApplyWeek`. Servers 1, 2 and 3 have `~/git/applyweek-rollout`. Server 4 has `~/git/applyweek-collector-fix`. Inside any of them, use `git show --stat 372bee9` or omit --stat to see the code. The first 19 commits end at 61a45f2. To read just the newer changes run `git log --reverse --oneline 61a45f2..HEAD`.
 
 The operator checks that the server checkout is clean and matches the Mac branch before each command. Existing integration folders and the user’s old working directories stay separate. Server 4 now runs each installed collector from its own directory under /opt/applyweek. The original configuration remains outside version control.
 
-For a future GitHub review, only when you decide to publish, use the Mac checkout.
+Keep the current review private. The history includes classroom network addresses, account paths and deployment details. Review the entire branch history before publishing anything. Use a private review remote if those details should stay private. If you later decide to publish to the configured origin, use the Mac checkout.
 
 ```bash
 git fetch origin

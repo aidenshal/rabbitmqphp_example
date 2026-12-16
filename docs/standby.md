@@ -12,7 +12,11 @@ For a Production pair, provide two independent private web origins at the same r
 
 The [installed web pair](web-pair.md) uses a dedicated monitor account. The installer verifies the route file as Apache’s own user before changing the gateway. The first attempt briefly returned 503 because Apache could not read the old private directory. Automatic rollback restored direct HTTPS. The fixed installer passed and an authenticated student checked the gateway. Removing that optional include and reloading restores the direct TLS site. Monitor and gateway are single points of failure. A database failure still needs its own recovery path.
 
-## Database roles
+## Live database copy
+
+Server 2 runs the primary and a private read-only receiver with a separate service identity. [Verify the running copy](production-replica.md) before moving to the next exercise. The copy applies the Production tables only. The shared change stream may also contain Dev and QA events until they are filtered. The owner requires account data to remain on Server 2. No independent database host or automatic writer promotion is enabled.
+
+## Database roles in the isolated exercise
 
 Run `python3 -B ha/replica_lab.py --run` from the checkout as a regular user on Server 2. It needs Ubuntu MySQL 8.4, PHP CLI and mysqli. It starts two temporary MySQL instances with their own directories, private sockets and local ports. Both use the project's SQL migrations. The test creates fresh credentials and loads only PHP code into the temporary folder. It never needs a real account, application configuration or access to the running database.
 
