@@ -1,56 +1,90 @@
-# ApplyWeek review and demo guide
+# ApplyWeek · December 16 release and demonstration
 
-For the installed version and activation steps see [the rollout guide](operations.md). A test result proves only the environment that ran it.
+[Production login](https://100.86.240.7/login.php) uses Tailscale and the verified classroom certificate. Keep the same address throughout login and logout. The Mac verification used the public certificate, with no browser trust changes.
 
-## What to show first
+**Scope.** Six earlier issues plus nine final items give 15 common requirements. The December proposal adds three personal features. The final list appears in RestOfDeliverables2.mov at 11:12–11:48. RestOfDeliverables1.mov at 00:20 shows the cluster layout. Extra credit is excluded.
 
-Use two private browser profiles. In a test environment with fresh postings, register one student interested in Entry-Level network jobs and another interested in Student design jobs. The reproducible lab uses exactly those examples. For a live demo choose terms that appear in that week's imported titles or agencies.
+**Progress.** Eleven common items have working deployment evidence. The three personal features are deployed and tested in Dev and QA. Four common items have remaining limits, D09 through D12. This counts evidence for 18 topics. The instructor decides how much credit a shared host or rehearsal earns.
 
-1. Open **Set job preferences** during signup. Show that a later login remembers the choices and that the dashboard can change them. The backend uses the verified session to select the student. In plain English, the account decides whose plan you see.
-2. Show both dashboards using the same set of city jobs. Matches use the selected career level and any comma-separated keyword or phrase in a title or agency. With no preferences the dashboard shows recent jobs. New arrivals are counted from Monday midnight in New York. Matches are calculated when the page loads. In plain English, two people can see different opportunities without maintaining two job databases.
-3. Save a listing, open **My plan**, mark it applied and open **History**. Dismiss another job and undo it. Import the same batch again. The city ID identifies a job even when details change. In plain English, a refresh will not put an applied job back in the suggestions. Marking it applied records the student's decision. It does not submit an application to NYC.
+## Start here on the Mac
 
-The history shows the latest decision per student and job. Prior weekly saves move to history. Originally the database kept only the most recent collection time, so the migration uses it to estimate the first arrival of older rows. New rows keep their true first collection time.
+```bash
+cd ~/git_codex/ApplyWeek
+bash deploy/operate.sh verify 1.0.12
+open ../ApplyWeek-Release.html
+```
 
-## Six earlier common items
+The verification command uses normal SSH access and checks that each local review branch matches. It reads the installed services, imports, package records and public pages. It writes private test reports and refreshes the dashboard. It leaves accounts, firewall rules and services unchanged. Open the local report again after each refresh. The dashboard timestamp comes from Server 1. During verification, Servers 1 and 2 were about 44 minutes behind Servers 3 and 4. Use IDs to follow events across machines.
 
-These numbers follow the project issue list. The course recording lists nine more for the final. That gives 15 common items and three proposal features. Extra-credit tasks are excluded. Status describes evidence, not a predicted grade.
+**Evidence for this release.** The frontend archive came from `372bee98a0464e480e404e9206a207a8ed1e42b1`. Later source commits improved the rollout, tests and demonstration. Dev passed, QA approved the same archive under the owner's conditional authorization, and Production received the identical SHA-256.
 
-| ID | Concept in simple terms | What to show and what remains |
-|---|---|---|
-| D01 | Apache serves the website. | The existing Production site reported 1.0.10. Show Apache active and request the version and login page. |
-| D02 | Only the backend talks to its local MySQL database. | Server 2 listened on loopback for MySQL. Show the listener address and the worker's local connection. Keep settings private. |
-| D03 | RabbitMQ passes requests between programs. | The full-stack lab delivered imports, account requests and job actions through a private broker. Show one working request and its matching response. |
-| D04 | Server 4 collects city jobs on a timer. | The live preview fetched 20. Production has a noon timer. The Dev and QA settings and timers still need installation. |
-| D05 | Firewall rules restrict traffic between roles. | UFW was active on all four machines. Detailed rules require local administrator access. Verify allowed and rejected routes before claiming full coverage. |
-| D06 | A login creates a session that can be revoked. | In the lab an incorrect password failed, valid accounts worked and all three private pages redirected after logout. Repeat on the approved release. |
+```text
+1.0.12  4eae446e4d549bd0e27e27f9dc01cb80d236b325a9a7caef3a83b69cbb20c51c
+```
 
-## Nine final common items
+The previous Production website, 1.0.10, remains available for rollback. The backup check restored and rehearsed the additive planner migration before each database upgrade. Reverting the website leaves database changes intact. See [operation and rollback steps](operations.md).
 
-See RestOfDeliverables2.mov at 11:12–11:48 for the slide and count. RestOfDeliverables1.mov at 00:20 shows the cluster diagram.
+## Six foundational items
 
-| ID | Concept in simple terms | Evidence and outstanding work |
-|---|---|---|
-| D07 | systemd manages programs and schedules. | Existing web, backend, broker, logging and collector services were checked. New timers and router units are staged. Check enabled status and restarts after installation. |
-| D08 | Test one package, promote its exact bytes and keep a way back. | QA 1.0.11 is approved. Production reports 1.0.10. Automated release tests exercised promotion, rejection and rollback. Show a live, approved cycle after review. |
-| D09 | A test should never write into Production. | Separate sites, vhosts, databases and logs exist on shared machines. New collector targets need credentials. Sharing hardware leaves a gap against the separate cluster diagram. |
-| D10 | A running partner takes over after a failure. | Same-URL web switching and database process recovery passed in isolated labs. There is no independent live standby pair or broker takeover. See [standby](standby.md). |
-| D11 | A second database receives Production changes only. | Two temporary MySQL instances exchanged roles. Only login markers crossed. Dev and QA markers stayed local. Production replication has not been configured. |
-| D12 | Passwords are checked with one-way hashes. | The audit recognized 3 of 3 Dev, 3 of 3 QA and 9 of 16 Production values. Seven Production records need review. See [rollout](planner-rollout.md). |
-| D13 | The same error should be identifiable on multiple hosts. | Central logging exists. New event IDs passed through a real test broker. Mirroring passed in temporary folders. Configure and verify the four real copies. |
-| D14 | HTTPS protects the browser connection. | An isolated Apache passed certificate, redirect and PHP checks. The live site still uses HTTP. Install the reviewed certificate and site configuration separately. |
-| D15 | One website adjusts to different screen sizes. | Test the same account on a phone and a desktop. Six pages fit at 320, 390, 720, 768, 1024 and 1366 pixels in Chrome with sample listings. |
-
-## Repeat the rehearsals
-
-Use an ordinary, non-root account from the repository root. Tests create temporary folders. Allow time for services to start. The server labs need the Ubuntu packages present on the machines used for the checks.
-
-| Command | What it checks |
+| Item | What to explain and demonstrate |
 |---|---|
-| `bash tests/check.sh` | PHP syntax, date boundaries, page behavior, collector failures, environment isolation, logging and release rollback. Requires Bash, Git, PHP 8.1+ and Python 3.9+. |
-| `python3 -B tests/stack_lab.py --run` on Server 1 | Starts its own loopback RabbitMQ, PHP worker, site and private MySQL instance. Runs two fixture imports and two students through the actual pages. Uses PHP AMQP and mysqli, Erlang, RabbitMQ and MySQL. |
-| `python3 -B tests/https_lab.py` on Server 1 | A temporary TLS gateway and two local web processes. Tests redirects, PHP, same-URL takeover and recovery. |
-| `python3 -B ha/replica_lab.py --run` on Server 2 | Native replication, exclusions, a controlled role switch, active process loss and read-only recovery. Requires Ubuntu MySQL 8.4. |
-| `php datasource/collect_jobs.php --preview` on Server 4 | Reads the public NYC feed and stops before contacting RabbitMQ. |
+| D01 · Apache | Show the Production version and login page. The public Apache gateway forwards HTTPS requests to the selected local Apache process. Both returned 1.0.12. |
+| D02 · Backend and MySQL | Server 2 listens for MySQL on 127.0.0.1 port 3306. Show the three workers and both planner tables ready in each environment. The website requests data through a worker instead of opening a database connection. |
+| D03 · RabbitMQ | Follow a student login or an import. Server 3 routes the request and a reply ID links the answer to its caller. The Dev and QA readiness checks send actual requests. |
+| D04 · External data | Server 4 fetched real NYC jobs and the worker confirmed 20 postings in each environment. The private preview imported the same 20 twice and kept 20 distinct jobs with the same first-seen dates. A timeout now reports failure to systemd. |
+| D05 · Firewalls | All four UFW reports show active, default-deny incoming policy and explicit MySQL rejection. Show the redacted summary below. Confirm actual reachability separately. |
+| D06 · Sessions | A wrong password failed in Dev and QA. The owner signed in through Production HTTPS, opened Jobs and My plan, logged out and saw the protected plan redirect to login. Signed-out checks covered all three protected pages. |
 
-These are separate exercises. The --run test uses two invented listings. Run `python3 -B tests/stack_lab.py --city` for two actual NYC requests, two accounts and an isolated end-to-end check. Run `python3 -B tests/snapshot_lab.py --run` for nine private broker copies and `python3 -B tests/pair_lab.py` for two real Apache origins on one host. All three commands run on Server 1. Keep passwords, cookies, INI contents and real student data off-screen when recording.
+## Nine final items
+
+| Item | What to explain and demonstrate |
+|---|---|
+| D07 · systemd | Show the enabled workers, web processes, publisher, three writers, nine mirror timers and three collection timers. From Server 4, show the last successful import and next scheduled times. Production runs at noon New York time, Dev at 12:10 and QA at 12:20. The new Dev and QA services ran during rollout. Check their next scheduled runs separately. |
+| D08 · Deployment | Compare the approved and served package above. Show the report's release history. Rehearse a rejected package and rollback with the offline test. The prior site remains available. |
+| D09 · Environment separation · partial | Dev, QA and Production use separate sites, broker namespaces, databases, collector settings and logs. The two QA accounts and their duplicate event stayed in QA. Machines are shared. Separate physical clusters remain unverified. |
+| D10 · Hot standby · partial | Production has two enabled local Apache origins and a monitor. Show the active route and the X-ApplyWeek-Origin header. An isolated test demonstrated takeover both ways. The [broker and worker pair](broker-pair.md) handles new reads in a lab. Both live origins depend on Server 1 and the live broker is single. |
+| D11 · Replication · lab only | In the [MySQL exercise](standby.md), two temporary databases on Server 2 copied only the simulated Production schema. Students kept their sessions, preferences and decisions through a planned switch and a process loss. The old writer rejoined read-only. The live database has no independent replica. |
+| D12 · Password storage · partial | New signups use password_hash and logins use password_verify. The count-only audit recognized 5 of 5 Dev, 5 of 5 QA and 9 of 16 Production values. Seven older Production formats need private review. Unknown format alone cannot establish plaintext storage. No passwords were reset. |
+| D13 · Distributed logging | Each sanitized error gets an ID. Server 3 publishes separate snapshots. All nine mirrors matched the central checksums during promotion. The later check showed 4 Dev, 6 QA and 6 Production events on each host. Follow a QA ID with [these steps](events.md). |
+| D14 · HTTPS | The gateway redirected HTTP with 308. The Mac verified an HTTPS 200 response with the self-signed public certificate. It expires March 16, 2027. Renew it before expiry and verify the replacement fingerprint privately. |
+| D15 · Responsive design | Demonstrate populated jobs in Chrome at 320, 390, 768 and 1366 pixels. Search by ID, agency and level. Show combined search, an empty result, reset and preservation of a filter after saving. The [browser rehearsal](live-smoke.md) passed those checks. |
+
+## Three proposal features
+
+Two labeled test accounts remain in each of Dev and QA. Production checks used an existing account. For the presentation use separate browser profiles and invented accounts in the disposable preview or QA.
+
+| Feature | How it works | What to show |
+|---|---|---|
+| P1 · Preferences | The worker stores career level and keywords against the verified student's ID. | Choose preferences during registration. Edit them on the dashboard and sign in again. The other student's choices stay private. |
+| P2 · Weekly recommendations | Since Monday midnight in New York, newly collected jobs can match a selected level and any comma-separated term in a title or agency. The planner excludes jobs already acted on. A blank preference shows recent jobs. | Use an agency from a current listing. Show the same matches for two students with the same level, then change one person's filters. Older migrated rows use their prior collection date as an estimate. |
+| P3 · My plan and History | Each student and city job ID has its own latest decision. Older saves, applications and dismissals appear in History. | Save a job and mark it applied. Show History and a second student's unchanged plan. Undo a dismissal. Marking a job applied records a decision in ApplyWeek. Students still submit applications through NYC. |
+
+## Network review for D05
+
+These are observed UFW rules from December 16. An allow rule alone cannot establish that an application is listening. Tailscale routing and its own access settings also affect reachability.
+
+| Host | Observed policy | Follow-up |
+|---|---|---|
+| 1 · Web | Allows HTTP and SSH, plus two source-specific broker rules. The working HTTPS path uses Tailscale. | Review whether old broker allowances still serve a purpose. Use the private site address. |
+| 2 · Worker | Allows SSH. MySQL listens locally and UFW rejects both MySQL ports. | Keep SQL local to its worker. |
+| 3 · Messaging | Allows SSH and lists AMQP and management rules on the Tailscale interface. | Confirm management access is limited to intended administrators. |
+| 4 · Source | Allows SSH on the Tailscale interface. | Show the successful outbound collection through the service journal. |
+
+Servers 1–3 have SSH rules without a source restriction in UFW. Review intended administrative routes and recovery access before tightening them. No firewall rule was changed during this check. The full reports remain private on the corresponding servers.
+
+## Safe rehearsal commands
+
+Run from the reviewed checkout as an ordinary user. Use the labs for failure demonstrations. Never stop live services for the recording.
+
+| Where | Command | Demonstration |
+|---|---|---|
+| Mac | `bash deploy/demo.sh` | Wait for READY and open the temporary preview. Stop it with Control-C. |
+| Mac | `bash tests/check.sh` | Syntax, planner rules, failed imports, logging, releases and rollback. |
+| Server 1 | `python3 -B tests/stack_lab.py --city` | Two real NYC imports into a private database, two students and a duplicate event. Use --run instead for invented listings. |
+| Server 1 | `python3 -B tests/https_lab.py` and `python3 -B tests/pair_lab.py` | HTTPS checks and same-address web takeover in both directions. |
+| Server 1 | `python3 -B tests/broker_pair_lab.py --run` | Two broker and worker pairs handle new reads. Queued messages are separate. |
+| Server 1 | `python3 -B tests/snapshot_lab.py --run` | Nine private log copies through a temporary broker. |
+| Server 2 | `python3 -B ha/replica_lab.py --run` | MySQL 8.4, PHP and mysqli demonstrate replication and read-only rejoin. |
+| Server 4 | `php datasource/collect_jobs.php --preview` | Fetch the city feed without sending a RabbitMQ import. |
+
+Keep real usernames, cookies, password values, private settings, network rules and backups out of recordings. Show the environment name, version, selected counts and checksums instead.

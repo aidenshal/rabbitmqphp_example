@@ -4,7 +4,7 @@ Use [the operator guide](operations.md) for the installed four-host setup. The i
 
 The new pages expect a newer get_jobs response. Roll out dependencies first in each environment. Use credentials already installed on that machine. Keep environment settings, database backups and event logs out of version control.
 
-| Target | MySQL database | RabbitMQ vhost | Server 2 worker folder in the service user's home | Website |
+| Target | MySQL database | RabbitMQ vhost | Server 2 original configuration folder under the service user’s home | Website |
 |---|---|---|---|---|
 | Dev | applyweek_dev | applyweek_dev | applyweek-dev-backend | Server 1 port 8085 |
 | QA | applyweek_qa | applyweek_qa | applyweek-qa-backend | Server 1 port 8083 |
@@ -32,8 +32,8 @@ Preferences use SELECT, INSERT and UPDATE. Actions also need DELETE to clear a d
 ## Worker, collection and pages
 
 1. Back up each current worker outside its deployment directory. Stage the reviewed testRabbitMQServer.php, login.php.inc, planner.php.inc, logging/events.php, rabbitMQLib.inc, get_host_info.inc and path.inc together. Keep the logging subdirectory. Preserve host.ini, testRabbitMQ.ini and config/private/database.ini from that environment. The new worker determines the log destination by vhost, so leave out the legacy replacement patches under deploy/qa-backend.
-2. Check the three log writers before changing worker traffic. Server 3 has untracked Dev writer files. Save and compare them before installing the reviewed files. See [event copies](events.md).
-3. Restart just the intended worker after its files and schema are ready. Check its journal, then confirm one request consumer and one log consumer on the intended vhost. Verify the previous UI still works. When deploying Production use the reviewed, merged release. Do not use Server 4's collector worktree as a live service path.
+2. Check the three log writers before changing worker traffic. Preserve any untracked Dev writer files on Server 3 before updating them. See [event copies](events.md).
+3. Restart just the intended worker after its files and schema are ready. Check its journal, then confirm one request consumer and one log consumer on the intended vhost. Verify the previous UI still works. When deploying Production use the approved release archive. Do not use Server 4's collector worktree as a live service path.
 4. Stage [the collector](collectors.md) on Server 4, retaining the target-specific private INI files. Start with Dev. Check that repeated imports do not duplicate job IDs. Confirm actual Student and Entry-Level data before recording populated filters.
 5. Follow [the release steps](releases.md) to build from a commit, preview, install on QA, test, approve and promote the same archive. Use the [TLS setup](https.md) with the stable release link. Repeat all browser checks with separate profiles for Dev, QA and Production. Cookies on the same hostname may be shared across ports.
 6. If the new frontend fails, restore the previous approved website before rolling back a worker. Pause new imports until the worker is healthy. The old worker ignores the new tables. Preserve planner data and rerun the migration backfill before returning to the new version if old imports occurred.

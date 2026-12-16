@@ -10,7 +10,7 @@ The monitor checks the title and status at login.php. It selects one route atomi
 
 For a Production pair, provide two independent private web origins at the same reviewed release, behind one gateway. The example expects private loopback endpoints 9101 and 9102, which can terminate protected tunnels. The origins must only accept gateway traffic. Configure each origin to set HTTPS on for the trusted, TLS-terminated route so PHP uses Secure cookies. Never trust a client-supplied scheme header. Check the cookie on each origin via the gateway. The built-in PHP server is for the test only.
 
-Install ha/web_monitor.py at /opt/applyweek/ha/web_monitor.py and systemd/applyweek-router.service in the system unit directory. Start the monitor first. Check /run/applyweek-route-map/routes, then enable rewrite, proxy and proxy_http and install ha/web-routing.conf as /etc/applyweek/web-routing.conf. Run Apache's config test before reload. Removing that optional include and reloading restores the direct TLS site. Monitor and gateway are single points of failure. A database failure still needs its own recovery path.
+The [installed web pair](web-pair.md) uses a dedicated monitor account. The installer verifies the route file as Apache’s own user before changing the gateway. The first attempt briefly returned 503 because Apache could not read the old private directory. Automatic rollback restored direct HTTPS. The fixed installer passed and an authenticated student checked the gateway. Removing that optional include and reloading restores the direct TLS site. Monitor and gateway are single points of failure. A database failure still needs its own recovery path.
 
 ## Database roles
 

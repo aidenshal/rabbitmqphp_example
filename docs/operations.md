@@ -1,18 +1,23 @@
 # ApplyWeek operator guide
 
+**December 16, 2026.** Release 1.0.12 is installed in Dev, QA and Production. The private [Production site](https://100.86.240.7/login.php) has two local Apache origins. Use the verification command below to show this deployment. The installation steps later in this guide describe how it was built. The [course checklist](course-checklist.md) separates live evidence from the failure rehearsals.
+
 Run each command separately in **Mac Terminal** from the local checkout. The Mac coordinates the four hosts. The server terminals remain available for diagnosis. SSH and sudo ask for passwords in your terminal. Keep those prompts, real account details and INI files out of recordings.
 
 ```bash
 cd ~/git_codex/ApplyWeek
 git log --oneline --reverse b45e88d..review/applyweek
-bash deploy/operate.sh status
+bash deploy/operate.sh verify 1.0.12
+open ../ApplyWeek-Release.html
 ```
+
+This reads services and release records, checks each public site and refreshes the private dashboard. The browser visit still needs a personal account. The command never submits credentials to the website or triggers an import. Compare host clocks before comparing log times. A clock warning is independent of the deployment result.
 
 ## Review and source control
 
 The review branch is `review/applyweek`. The Mac checkout is `~/git_codex/ApplyWeek`. Servers 1, 2 and 3 have `~/git/applyweek-rollout`. Server 4 has `~/git/applyweek-collector-fix`. Inside any of them, use `git show --stat 372bee9` or omit --stat to see the code. The first 19 commits end at 61a45f2. To read just the newer changes run `git log --reverse --oneline 61a45f2..HEAD`.
 
-The operator checks that the server checkout is clean and matches the Mac branch before each command. Existing integration folders and the user’s old working directories stay separate. Server 4 can keep running the Production collector from its old checkout until its systemd override is installed.
+The operator checks that the server checkout is clean and matches the Mac branch before each command. Existing integration folders and the user’s old working directories stay separate. Server 4 now runs each installed collector from its own directory under /opt/applyweek. The original configuration remains outside version control.
 
 For a future GitHub review, only when you decide to publish, use the Mac checkout.
 
@@ -34,9 +39,9 @@ bash deploy/demo.sh
 
 Use invented credentials for the demo. Server 1 fetches city listings twice, checks that the second import preserves job IDs and first arrival dates, and tests two private accounts. This stack uses temporary MySQL, RabbitMQ and PHP processes on loopback. It uses a separate cookie and forwards the preview to the Mac over SSH. Closing the session, Control-C or the one-hour limit ends the demo. Nothing entered here goes into Dev, QA or Production. A live service rollout is a separate task.
 
-## Run the authorized 1.0.12 release
+## How 1.0.12 was deployed
 
-In Mac Terminal run `bash deploy/operate.sh finish` from this checkout. Choose this path only when authorized to promote after automated QA. No need to run individual stages at the same time. SSH and sudo handle their own password prompts directly in Terminal. Use the existing account for the server shown. If there is an error, keep the last non-sensitive lines and stop to diagnose. Restarting this command checks the installed Dev worker, site configuration, timers, test evidence, and served version. A partially completed worker migration or import may repeat. No passwords are stored by the command.
+The operator used `bash deploy/operate.sh finish` on the Mac. For a future release, pass its new version as the second argument. Choose this path only when authorized to promote after automated QA. No need to run individual stages at the same time. SSH and sudo handle their own password prompts directly in Terminal. Use the existing account for the server shown. If there is an error, keep the last non-sensitive lines and stop to diagnose. Restarting this command checks the installed Dev worker, site configuration, timers, test evidence, and served version. A partially completed worker migration or import may repeat. No passwords are stored by the command.
 
 It compares the SHA-256 with the original archive, sets up Dev and TLS if needed and starts the log services. The new service account hashes have already been transferred over SSH. The command checks Dev and QA using two labeled accounts per environment. It requires the same logs on four hosts with separate duplicate-registration event IDs in Dev and QA. It records conditional authorization separately from manual QA approval. On Server 1 the public certificate is copied to the parent folder as ApplyWeek-site.crt for the Mac checks. The command stops if that copy changes and leaves the Mac trust store alone.
 
@@ -61,7 +66,7 @@ For a new version after 1.0.12 build it once on Server 1 with `bash deploy/hosts
 
 If a command fails, stop at that environment. There is no single transaction across machines. The previous website can continue to use the updated worker. A worker change or additive migration can remain in place even if the website is rolled back.
 
-- Check `journalctl -u applyweek-qa-install.service -n 15 --no-pager` on Server 1. For an unapproved QA candidate use `python3 -B deploy/release.py reject 1.0.12 "describe the issue"` inside its checkout. Check the version served after the watcher finishes.
+- Check `journalctl -u applyweek-qa-install.service -n 15 --no-pager` on Server 1. For a future unapproved QA candidate such as 1.0.13 use `python3 -B deploy/release.py reject 1.0.13 "describe the issue"` inside its checkout. Check the version served after the watcher finishes.
 - To revert a promoted 1.0.12 on Server 1 use `bash deploy/hosts/web.sh rollback 1.0.12 "describe the issue"`. Verify a real login afterward. Revert the worker only after removing dependent pages and pausing that environment’s imports. Server 2's worker installer accepts the selected environment followed by --restore-original to return to the original unit.
 - Check timer status on Server 4 with `systemctl list-timers --all 'applyweek*'`. Pause one extra importer with `sudo systemctl disable --now applyweek-collector@qa.timer`, substituting dev as appropriate. Keep the Production timer unchanged unless its own release is under maintenance.
 - Preserve live data. Review unsupported password formats with the account owner. An aggregate audit cannot identify a safe replacement password. Use an authorized reset and revoke existing sessions. Never try to turn an unknown stored value into a new password by hashing it again.

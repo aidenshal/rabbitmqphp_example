@@ -33,14 +33,14 @@ The setgid directory lets new releases inherit the web server group. Point the a
 
 Keep `host.ini` and `testRabbitMQ.ini` outside the web root. Only QA also links `local.ini`. Their parent folders are `~/applyweek-dev-frontend`, `~/applyweek-qa-frontend` and `/var/www` respectively for Dev, QA and Production. Verify the relevant service user can read them. No credentials belong in Git, the archive, or test notes.
 
-## Build and test a candidate
+## How the underlying commands work
 
-Use a reviewed Git commit. The example assumes `1.0.12` is unused. Build from the checkout. Use the installed copy for operations.
+Release 1.0.12 has already been approved and promoted. The following examples illustrate individual operations on a hypothetical unused 1.0.13. Use the [guided release sequence](operations.md) for real deployments so the worker, database, logging, collector and account tests run in the required order. Running the individual commands here can skip those checks.
 
 ```bash
-python3 deploy/release.py build 1.0.12 HEAD
+python3 deploy/release.py build 1.0.13 HEAD
 cd ~/applyweek-deploy
-python3 release.py preview 1.0.12
+python3 release.py preview 1.0.13
 ```
 
 The builder only exports files on the frontend list, checks syntax, adds `SOURCE_COMMIT` and `sample/version.txt`, then publishes a tarball and a checksum file under `~/applyweek-packages`. Uncommitted edits, sample Apache configuration and placeholder HTML are excluded. When adding a public page, update the file list and its tests for the new version.
@@ -48,7 +48,7 @@ The builder only exports files on the frontend list, checks syntax, adds `SOURCE
 Preview uses the same archive with Dev configuration on loopback port 8086. Use a separate browser profile for each environment because cookies can be shared across ports. Stop preview with Ctrl+C. Queue the approved-for-testing candidate.
 
 ```bash
-python3 release.py request 1.0.12
+python3 release.py request 1.0.13
 journalctl -u applyweek-qa-install.service -n 15 --no-pager
 curl -fsS http://127.0.0.1:8083/version.txt
 cat qa/current/SOURCE_COMMIT qa/last-installed
@@ -61,21 +61,21 @@ Wait for the service to finish. Verify the version, commit and digest against th
 Run **one** of these after testing. Approval checks the running directory against the archive and records the exact version and digest as `last-good`. Rejection records a failure and queues the previous known-good release through the same watcher.
 
 ```bash
-python3 release.py approve 1.0.12
+python3 release.py approve 1.0.13
 ```
 
 For an unapproved candidate that fails, replace the reason with the observed issue.
 
 ```bash
-python3 release.py reject 1.0.12 "Browse Jobs failed the QA smoke test"
+python3 release.py reject 1.0.13 "Browse Jobs failed the QA smoke test"
 ```
 
 Check the QA journal, version and login again. A corrupt archive fails before the switch. Inspect `qa/failed` and `qa/release-history.log`. Fix the issue in Git and use a fresh version. Never overwrite a published archive.
 
 ## Promote or roll back
 
-After approval, run `python3 release.py promote 1.0.12`. The installed QA version, approved digest, QA files and archive must agree. The tool links Production settings, preserves the previous target and switches `published/current` atomically. No rebuild takes place.
+After approval, run `python3 release.py promote 1.0.13`. The installed QA version, approved digest, QA files and archive must agree. The tool links Production settings, preserves the previous target and switches `published/current` atomically. No rebuild takes place.
 
 Verify `version.txt` through the real Production URL, sign in with a designated test account and check the dashboard, listings and logout. Check that logs reach Production only. If PHP workers still serve an old path, ask the administrator to reload the relevant workers and verify again. A symlink change alone cannot prove the HTTP test passed.
 
-For a failed rollout, run `python3 release.py rollback 1.0.12 "Dashboard unavailable"`, replacing the version with the failed **current** version and the reason with the real symptom. Verify the previous version and repeat the smoke test. The first rollback returns to the administrator-owned 1.0.10 tree, marked `legacy` in the log. Later rollbacks compare the previous release to its original package. Review `/srv/applyweek/prod/published/release-history.log` for the result.
+For a failed rollout, run `python3 release.py rollback 1.0.13 "Dashboard unavailable"`, replacing the version with the failed **current** version and the reason with the real symptom. Verify the previous version and repeat the smoke test. A rollback from the original 1.0.12 promotion would restore the legacy 1.0.10 site. Future rollbacks compare the previous release to its original package. Review `/srv/applyweek/prod/published/release-history.log` for the result.

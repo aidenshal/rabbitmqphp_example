@@ -1,6 +1,6 @@
 # HTTPS on Server 1
 
-The class site uses a 90-day self-signed certificate for `sample.test`, `www.sample.test`, `192.168.64.7` and `100.86.240.7`. The two IP addresses also work without a local DNS entry. A browser can display a warning until it trusts this certificate. The installer leaves client trust settings, DNS and firewall rules unchanged.
+The class site uses a 90-day self-signed certificate for `sample.test`, `www.sample.test`, `192.168.64.7` and `100.86.240.7`. The certificate covers both IP addresses. Network rules determine which routes work. A browser can display a warning until it trusts this certificate. The installer leaves client trust settings, DNS and firewall rules unchanged.
 
 The guided rollout uses the existing Tailscale route to `https://100.86.240.7/login.php` on the Mac. On this setup the VM interface blocks direct requests to port 443 from the Mac. Do not disable the firewall. Verify with the public certificate in the parent folder.
 
@@ -32,10 +32,10 @@ The original `001-sample.conf` and numbered release stay in place. Check `sudo a
 
 ## Verify
 
-Use the version currently served. After promotion replace 1.0.10 with the approved release number.
+On Server 1, use the version currently served. The December 16 release is 1.0.12.
 
 ```bash
-python3 -B tests/live_smoke.py prod --url https://192.168.64.7 --ca /etc/applyweek/site.crt --version 1.0.10
+python3 -B tests/live_smoke.py prod --url https://192.168.64.7 --ca /etc/applyweek/site.crt --version 1.0.12
 ```
 
 The [smoke test](live-smoke.md) uses GET requests only in Production. For a Mac check, copy only the public certificate over a known SSH connection. Keep the private key on Server 1.
@@ -48,8 +48,8 @@ openssl x509 -in ~/applyweek-site.crt -noout -fingerprint -sha256 -enddate
 Compare the fingerprint with the one printed by the installer before using this file. Then check the actual network path.
 
 ```bash
-curl -sSI http://192.168.64.7/login.php
-curl --cacert ~/applyweek-site.crt -sSI https://192.168.64.7/login.php
+curl -q --noproxy '*' -sSI http://100.86.240.7/login.php
+curl -q --noproxy '*' --cacert ~/applyweek-site.crt -sSI https://100.86.240.7/login.php
 ```
 
 Expect HTTP 308 followed by HTTPS 200. Before a demo, check login with an approved test account, verify the session cookie has Secure and HttpOnly set without displaying its value, then check logout. If you need HTTPS on an external interface, separately confirm that the approved network policy permits port 443.
