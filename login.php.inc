@@ -322,6 +322,17 @@ class loginDB
         }
     }
 
+    // Release checks need only the schema version and whether a job exists.
+    public function plannerReady(): array
+    {
+        $this->logindb->query('SELECT career_level, keywords FROM applyweek_preferences LIMIT 0');
+        $this->logindb->query('SELECT week_start, status FROM applyweek_actions LIMIT 0');
+        $jobs = $this->logindb->query(
+            'SELECT 1 FROM applyweek_jobs WHERE first_collected_at IS NOT NULL LIMIT 1'
+        );
+        return ['ok' => true, 'planner' => 1, 'populated' => $jobs->num_rows === 1];
+    }
+
     public function getJobs($token): array
     {
         try {

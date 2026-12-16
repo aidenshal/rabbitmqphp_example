@@ -66,6 +66,23 @@ class Releases(unittest.TestCase):
         release.request(line)
         return line
 
+    def test_dev_is_independent(self):
+        dev = self.qa.parent / "dev"
+        config = self.qa.parent.parent / "applyweek-dev-frontend"
+        config.mkdir()
+        for name in release.INI:
+            (config / name).write_text("dev")
+        with patch.object(release, "DEV", dev), patch.dict(release.CONFIG, {dev: config}):
+            for version in ("1.0.12", "1.0.13"):
+                release.build(version, self.commit)
+                release.stage_dev(release.built_line(version))
+            self.assertEqual((dev / "current").resolve().name, "1.0.13")
+            self.assertEqual((dev / "previous").resolve().name, "1.0.12")
+            self.assertEqual((dev / "current/testRabbitMQ.ini").resolve(), config / "testRabbitMQ.ini")
+            self.assertFalse((self.qa / "request").exists())
+            self.assertFalse((self.qa / "current").exists())
+            self.assertEqual((self.prod / "current").resolve(), self.old)
+
     def test_preview(self):
         release.build("1.0.12", self.commit)
         home = self.qa.parent.parent

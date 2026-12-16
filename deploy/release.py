@@ -16,8 +16,9 @@ from tempfile import TemporaryDirectory
 REPO = Path(__file__).resolve().parents[1]
 PACKAGES = Path.home() / "applyweek-packages"
 QA = Path.home() / "applyweek-deploy/qa"
+DEV = QA.parent / "dev"
 PROD = Path("/srv/applyweek/prod/published")
-CONFIG = {QA: Path.home() / "applyweek-qa-frontend", PROD: Path("/var/www")}
+CONFIG = {DEV: Path.home() / "applyweek-dev-frontend", QA: Path.home() / "applyweek-qa-frontend", PROD: Path("/var/www")}
 INI = ("host.ini", "testRabbitMQ.ini")
 
 
@@ -135,6 +136,17 @@ def link_config(stage, folder):
         config = folder / name
         check(config.is_file(), f"Missing configuration {name}")
         (stage / name).symlink_to(config)
+
+
+def stage_dev(line):
+    DEV.mkdir(mode=0o700, parents=True, exist_ok=True)
+    release = prepare(DEV, line)
+    current = DEV / "current"
+    if current.is_symlink() and current.resolve() != release:
+        replace(DEV, "previous", current.resolve(strict=True))
+    replace(DEV, "current", release)
+    replace(DEV, "last-installed", line)
+    print("Staged Dev", line)
 
 
 def preview(line):
@@ -275,7 +287,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("install", help="run by the QA systemd watcher")
-    for name in ("build", "preview", "request", "approve", "reject", "promote", "rollback"):
+    for name in ("build", "stage-dev", "preview", "request", "approve", "reject", "promote", "rollback"):
         sub = commands.add_parser(name)
         sub.add_argument("version")
         if name == "build":
@@ -294,6 +306,8 @@ def main():
     QA.mkdir(parents=True, exist_ok=True)
     with (QA / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if args.action == "stage-dev":
+            return stage_dev(built_line(args.version))
         if args.action == "install":
             return install()
         sources(args.version)

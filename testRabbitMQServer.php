@@ -60,6 +60,10 @@ function dispatchRequest($request, ?loginDB $db = null)
             $db ??= new loginDB();
             return $db->importJobs($request['jobs'] ?? []);
 
+        case 'planner_ready':
+            $db ??= new loginDB();
+            return $db->plannerReady();
+
         case 'get_jobs':
             $db ??= new loginDB();
             return $db->getJobs($request['token'] ?? '');
