@@ -1,0 +1,23 @@
+[Unit]
+Description=ApplyWeek private Apache origin on loopback port %i
+After=network.target
+
+[Service]
+User=www-data
+Group=www-data
+Environment=AW_PORT=%i
+RuntimeDirectory=applyweek-origin-%i
+RuntimeDirectoryMode=0750
+ExecStartPre=/usr/bin/test %i = 9101 -o %i = 9102
+ExecStartPre=/usr/sbin/apache2 -f /etc/applyweek/origin.conf -t
+ExecStart=/usr/sbin/apache2 -f /etc/applyweek/origin.conf -DFOREGROUND
+KillMode=mixed
+Restart=always
+RestartSec=12
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target
