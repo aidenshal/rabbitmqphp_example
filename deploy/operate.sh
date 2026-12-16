@@ -57,9 +57,10 @@ case "$action" in
     production)
         # Check release evidence before allowing any Production database work.
         remote 1 "test -r /etc/applyweek/site.crt; cd ~/applyweek-deploy/qa; cmp last-good last-installed; cmp last-good smoke-passed; grep -Fqx \"$version \$(sha256sum $package | cut -c1-64)\" last-good"
+        remote 1 "python3 -B deploy/release.py stage-prod $version"
         remote 2 'sudo bash deploy/hosts/worker.sh prod'
         remote 4 'sudo bash deploy/hosts/collector.sh prod'
-        remote 1 "$web promote $version"
+        remote 1 "sudo bash deploy/hosts/check-prod.sh $version; $web promote $version"
         ;;
     standby)
         remote 1 'sudo bash deploy/pair/install.sh'

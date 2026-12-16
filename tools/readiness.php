@@ -4,16 +4,21 @@ if (PHP_SAPI !== 'cli') {
     exit(2);
 }
 $env = $argv[1] ?? '';
-if (!in_array($env, ['dev', 'qa'], true)) {
+if (!in_array($env, ['dev', 'qa', 'prod'], true)) {
     exit(2);
 }
-$root = dirname(__DIR__);
+// Production runs as Apache's account, with this script on stdin, inside the candidate.
+$root = $env === 'prod' ? getcwd() : dirname(__DIR__);
+if ($env === 'prod' && !preg_match('~^/srv/applyweek/prod/published/releases/[0-9]+\.[0-9]+\.[0-9]+$~D', $root)) {
+    exit(2);
+}
 // The client library includes get_host_info.inc relative to the current directory.
 chdir($root);
-$file = getenv('HOME')."/applyweek-$env-frontend/testRabbitMQ.ini";
+$file = $env === 'prod' ? $root.'/testRabbitMQ.ini' : getenv('HOME')."/applyweek-$env-frontend/testRabbitMQ.ini";
+$vhost = $env === 'prod' ? 'testhost' : 'applyweek_'.$env;
 try {
     $settings = parse_ini_file($file, true)['testServer'];
-    if ($settings['VHOST'] !== 'applyweek_'.$env || $settings['QUEUE'] !== 'testQueue') {
+    if ($settings['VHOST'] !== $vhost || $settings['QUEUE'] !== 'testQueue') {
         throw new RuntimeException();
     }
     require_once $root.'/path.inc';

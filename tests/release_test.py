@@ -131,6 +131,9 @@ class Releases(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum"):
             release.production("1.0.12", None)
         path.write_bytes(original)
+        self.assertEqual(release.stage_production("1.0.12"), (line, self.prod / "releases/1.0.12"))
+        self.assertEqual((self.prod / "current").resolve(), self.old)
+        self.assertFalse((self.prod / "last-installed").exists())
         release.production("1.0.12", None)
         self.assertEqual((self.prod / "last-installed").read_text().strip(), line)
         self.assertTrue((tree / "local.ini").is_symlink())

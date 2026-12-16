@@ -255,13 +255,18 @@ def review(version, reason):
         request(good)
 
 
+def stage_production(version):
+    # Stage and verify the release without switching the public symlink.
+    line = active_qa(version)
+    check((QA / "last-good").read_text().strip() == line, "No matching QA approval")
+    verify_directory(QA, QA / "releases" / version, verified_files(line))
+    return line, prepare(PROD, line)
+
+
 def production(version, reason):
     current = (PROD / "current").resolve(strict=True)
     if reason is None:
-        line = active_qa(version)
-        check((QA / "last-good").read_text().strip() == line, "No matching QA approval")
-        verify_directory(QA, QA / "releases" / version, verified_files(line))
-        target = prepare(PROD, line)
+        line, target = stage_production(version)
         check(target != current, "Already in production")
         replace(PROD, "previous", current)
         action, reason = "PROMOTE", "QA-approved archive"
@@ -287,7 +292,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("install", help="run by the QA systemd watcher")
-    for name in ("build", "stage-dev", "preview", "request", "approve", "reject", "promote", "rollback"):
+    for name in ("build", "stage-dev", "preview", "request", "approve", "reject", "stage-prod", "promote", "rollback"):
         sub = commands.add_parser(name)
         sub.add_argument("version")
         if name == "build":
@@ -317,7 +322,11 @@ def main():
             review(args.version, getattr(args, "reason", None))
         else:
             os.umask(0o027)
-            production(args.version, getattr(args, "reason", None))
+            if args.action == "stage-prod":
+                line, target = stage_production(args.version)
+                print("Verified Production candidate", line)
+            else:
+                production(args.version, getattr(args, "reason", None))
 
 
 if __name__ == "__main__":

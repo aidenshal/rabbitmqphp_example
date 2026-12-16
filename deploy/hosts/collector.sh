@@ -29,14 +29,27 @@ fi
 dir=/etc/systemd/system/$unit.service.d
 install -d -m 0755 "$dir"
 if [[ -f $dir/50-applyweek.conf ]]; then cp "$dir/50-applyweek.conf" "$folder/previous.conf"; fi
-printf '[Service]\nWorkingDirectory=%s\nExecStart=\nExecStart=/usr/bin/php %s/datasource/collect_jobs.php %s\n' "$folder" "$folder" "$args" > "$dir/50-applyweek.conf"
-systemctl daemon-reload
-if [[ $1 != prod ]]; then
-    if ! systemctl start "$unit.service"; then
-        journalctl -u "$unit.service" -n 8 --no-pager
-        exit 1
+# If the new import fails, put the previous schedule back. Never delete jobs.
+restore() {
+    trap - ERR
+    if [[ -f "$folder/previous.conf" ]]; then
+        cp "$folder/previous.conf" "$dir/50-applyweek.conf"
+    else
+        mv "$dir/50-applyweek.conf" "$dir/50-applyweek.disabled"
     fi
-    journalctl -u "$unit.service" -n 10 -o cat --no-pager
-fi
+    systemctl daemon-reload
+    echo "Collector change stopped for $1. Previous service settings restored." >&2
+    exit 1
+}
+printf '[Service]\nWorkingDirectory=%s\nExecStart=\nExecStart=/usr/bin/php %s/datasource/collect_jobs.php %s\n' "$folder" "$folder" "$args" > "$dir/50-applyweek.conf"
+trap 'restore "$1"' ERR
+systemctl daemon-reload
+# A timer can be enabled even when the importer cannot reach the worker.
+start=$(date +%s)
+systemctl start "$unit.service"
+systemctl show "$unit.service" -p Result --value | grep -Fx success
+journalctl -u "$unit.service" --since "@$start" -o cat --no-pager |
+    grep -E '^Saved/updated [1-9][0-9]* postings\.$'
 systemctl enable --now "$unit.timer"
+trap - ERR
 systemctl list-timers --all --no-pager "$unit.timer"
