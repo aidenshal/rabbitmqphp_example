@@ -1,5 +1,7 @@
 # ApplyWeek review and demo guide
 
+For the installed version and activation steps see [the rollout guide](operations.md). A test result proves only the environment that ran it.
+
 ## What to show first
 
 Use two private browser profiles. In a test environment with fresh postings, register one student interested in Entry-Level network jobs and another interested in Student design jobs. The reproducible lab uses exactly those examples. For a live demo choose terms that appear in that week's imported titles or agencies.
@@ -51,4 +53,4 @@ Use an ordinary, non-root account from the repository root. Tests create tempora
 | `python3 -B ha/replica_lab.py --run` on Server 2 | Native replication, exclusions, a controlled role switch, active process loss and read-only recovery. Requires Ubuntu MySQL 8.4. |
 | `php datasource/collect_jobs.php --preview` on Server 4 | Reads the public NYC feed and stops before contacting RabbitMQ. |
 
-These are separate exercises. The full-stack test uses two invented listings to guarantee predictable results. The live preview checks the real data source separately. Keep passwords, cookies, INI contents and real student data off-screen when recording.
+These are separate exercises. The --run test uses two invented listings. Run `python3 -B tests/stack_lab.py --city` for two actual NYC requests, two accounts and an isolated end-to-end check. Run `python3 -B tests/snapshot_lab.py --run` for nine private broker copies and `python3 -B tests/pair_lab.py` for two real Apache origins on one host. All three commands run on Server 1. Keep passwords, cookies, INI contents and real student data off-screen when recording.

@@ -1,5 +1,7 @@
 # Releasing the ApplyWeek frontend
 
+Use [the operator guide](operations.md) for the installed four-host setup. The individual steps below explain the underlying pieces. The guided installers keep new worker and collector code under /opt/applyweek and preserve the previous service folders.
+
 One version identifies one compressed file. Git supplies the source commit. SHA-256 identifies the exact bytes that QA tested. The QA watcher installs a candidate automatically. A reviewer decides whether to approve it. Production only switches when an operator runs the promotion command.
 
 This process covers the PHP frontend, its RabbitMQ client and static assets. Install and test compatible backend handlers and database migrations in each environment **before** switching that frontend. Rolling back the website leaves database rows and services alone.

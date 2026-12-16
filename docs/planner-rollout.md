@@ -1,5 +1,7 @@
 # Rolling out the weekly planner
 
+Use [the operator guide](operations.md) for the installed four-host setup. The individual steps below explain the underlying pieces. The guided installers keep new worker and collector code under /opt/applyweek and preserve the previous service folders.
+
 The new pages expect a newer get_jobs response. Roll out dependencies first in each environment. Use credentials already installed on that machine. Keep environment settings, database backups and event logs out of version control.
 
 | Target | MySQL database | RabbitMQ vhost | Server 2 worker folder in the service user's home | Website |

@@ -1,5 +1,7 @@
 # Collect city jobs separately
 
+Use [the operator guide](operations.md) for the installed four-host setup. The individual steps below explain the underlying pieces. The guided installers keep new worker and collector code under /opt/applyweek and preserve the previous service folders.
+
 Server 4 runs the same collector three times. Production keeps its existing noon timer.
 The new Dev and QA instances run at 12:10 and 12:20 New York time respectively.
 They are independent, so a failed import in one environment does not stop the others.
