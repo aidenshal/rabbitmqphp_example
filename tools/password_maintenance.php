@@ -42,8 +42,11 @@ function maintenanceRequest(array $args): array
 
 function hiddenInput(string $prompt): string
 {
-    // Disable echo on /dev/tty itself. Fail closed if this is not a terminal.
+    // Reject pipelines and require an interactive terminal for private input.
     // The child restores the previous settings before returning a private pipe.
+    if (!stream_isatty(STDIN) || !stream_isatty(STDERR)) {
+        throw new RuntimeException();
+    }
     $read = <<<'BASH'
 set -eu
 [[ -t 0 ]] || exit 1
@@ -57,7 +60,7 @@ printf "%s" "$value"
 BASH;
     $command = ['/bin/bash', '--noprofile', '--norc', '-c', $read, 'read-private', $prompt];
     $process = proc_open($command,
-        [['file', '/dev/tty', 'r'], ['pipe', 'w'], STDERR], $pipes, '/', ['PATH' => '/usr/bin:/bin']);
+        [STDIN, ['pipe', 'w'], STDERR], $pipes, '/', ['PATH' => '/usr/bin:/bin']);
     if (!is_resource($process)) {
         throw new RuntimeException();
     }
