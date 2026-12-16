@@ -1,0 +1,13 @@
+# HTTPS on Server 1
+
+Use the stable release link from [the release guide](releases.md) first. The old site points directly at 1.0.10. The reviewed host file supersedes deploy/prod/001-sample.conf. Keep the original site and release available for rollback. Never enable two virtual hosts for the same name and port.
+
+1. Check the approved hostname, IP, and paths. The template uses sample.test and the existing VM IP. Adjust the certificate SAN and ServerAlias together if they change. Make sure the demonstration browser resolves sample.test to the intended endpoint.
+2. On the server run `sudo install -d -m 0755 /etc/applyweek` then `sudo bash deploy/https/certificate.sh /etc/applyweek/tls` once. The script refuses to reuse a directory. Keep the key on the server. Only the public certificate belongs on a demonstration client. Compare its SHA-256 fingerprint through a trusted channel before trusting it. This short-lived self-signed certificate is for coursework.
+3. Enable the Apache ssl, alias and dir modules and confirm PHP is loaded. Install deploy/https/applyweek.conf as /etc/apache2/sites-available/applyweek.conf. Check `sudo apache2ctl -S` for the prior site name. Disable the previous vhost, enable applyweek, and run `sudo apache2ctl configtest` before reloading. If testing fails restore the prior site selection. Keep the optional proxy include absent for the direct site.
+4. After a successful test, reload Apache. Verify the HTTP redirect and HTTPS response using the public certificate as the trust anchor. For example, on a client with the course hostname mapped, run `curl -sSI http://sample.test/login.php` and `curl --cacert site.crt -sSI https://sample.test/login.php`. Expect a 308 then a 200. Log in with a test account, inspect the cookie flags without revealing its value, and confirm logout. In direct Apache TLS mode login.php and logout.php use HTTPS to set Secure. Disable the new site and restore the old one if necessary after a failed smoke test.
+5. For a tunnel keep the hostname consistent with the certificate. An HTTP redirect uses standard HTTPS port 443. When using a custom tunnel port, connect directly to the mapped TLS endpoint with its correct port.
+
+For a separate rehearsal run `python3 -B tests/https_lab.py` from a regular Server 1 account with Ubuntu Apache, mod_php, OpenSSL and PHP CLI installed. It verifies the certificate and name, tests the redirect and page permissions, then tries the optional routing rules on temporary ports. It never loads the live Apache configuration.
+
+See [Apache TLS examples](https://httpd.apache.org/docs/2.4/ssl/ssl_howto.html).

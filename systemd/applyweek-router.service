@@ -1,0 +1,17 @@
+[Unit]
+Description=Select a healthy ApplyWeek web node for Apache
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+RuntimeDirectory=applyweek-router
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=restart
+ExecStart=/usr/bin/python3 /opt/applyweek/ha/web_monitor.py
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
