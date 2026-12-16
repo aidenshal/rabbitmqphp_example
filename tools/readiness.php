@@ -8,8 +8,9 @@ if (!in_array($env, ['dev', 'qa'], true)) {
     exit(2);
 }
 $root = dirname(__DIR__);
-chdir(getenv('HOME')."/applyweek-$env-frontend");
-$file = getcwd().'/testRabbitMQ.ini';
+// The client library includes get_host_info.inc relative to the current directory.
+chdir($root);
+$file = getenv('HOME')."/applyweek-$env-frontend/testRabbitMQ.ini";
 try {
     $settings = parse_ini_file($file, true)['testServer'];
     if ($settings['VHOST'] !== 'applyweek_'.$env || $settings['QUEUE'] !== 'testQueue') {

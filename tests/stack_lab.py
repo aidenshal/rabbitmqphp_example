@@ -175,6 +175,9 @@ QUEUE = testQueue
 EXCHANGE_TYPE = topic
 """
     (home/"testRabbitMQ.ini").write_text(settings)
+    (home/"applyweek-qa-frontend").mkdir()
+    (home/"applyweek-qa-frontend/testRabbitMQ.ini").write_text(settings)
+    shutil.copyfile(home/"get_host_info.inc", home/"applyweek-qa-frontend/get_host_info.inc")
     (home/".config/applyweek").mkdir(parents=True)
     (home/".config/applyweek/collector-qa.ini").write_text(settings)
     connect = """$params=parse_ini_file('testRabbitMQ.ini',true)['testServer'];
@@ -234,6 +237,9 @@ EXCHANGE_TYPE = topic
         check("Saved/updated 2" in result, "Collector confirmation")
     check(execute(client, "SELECT COUNT(*) FROM lab.applyweek_jobs") == '2', "Idempotent import")
     print("PASS duplicate imports over private RabbitMQ to MySQL")
+    check("PASS qa" in execute(["php", str(ROOT/"tools/readiness.php"), "qa"]),
+          "Release readiness against a separate configuration folder")
+    print("PASS QA release preflight against private worker")
     check_site(home, web, simulate_timeout=False)
     check_events(execute, connect, 2)
 
