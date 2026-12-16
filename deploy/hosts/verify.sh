@@ -63,3 +63,6 @@ case "$role" in
         done ;;
     *) exit 2 ;;
 esac
+
+# Check active components, separate settings and successful jobs on this host.
+python3 -IB deploy/hosts/role_check.py

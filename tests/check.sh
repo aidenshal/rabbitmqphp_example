@@ -10,6 +10,7 @@ done
 for script in deploy/*.sh deploy/*/*.sh logging/*.sh; do
     bash -n "$script"
 done
+python3 -IB tests/role_check_test.py
 python3 -IB tests/db_install.py
 python3 -B tests/live_smoke_test.py
 python3 -B tests/finish_test.py
