@@ -25,6 +25,7 @@ remote() {
 web="bash deploy/hosts/web.sh"
 package="~/applyweek-packages/applyweek-frontend-$version.tar.gz"
 case "$action" in
+    verify) source deploy/verify.sh ;;
     finish) source deploy/finish.sh ;;
     status)
         remote 1 'systemctl is-active applyweek-dev-web applyweek-qa-web applyweek-qa-install.path apache2; systemctl --user is-active applyweek-report.timer; for e in dev qa; do php tools/readiness.php "$e" || echo "Hold $e"; done'
@@ -68,6 +69,7 @@ case "$action" in
         ;;
     *)
         echo 'Use bash deploy/operate.sh STEP [version]. Default release is 1.0.12.'
+        echo 'verify     Check the installed release, web pair, workers, timers and TLS without submitting forms'
         echo 'finish     Run all release stages with conditional approval after Dev, QA and log checks'
         echo 'status     Read the current state and refresh the private report'
         echo 'prepare    Back up and migrate Dev, switch its worker, then enable Apache TLS'
