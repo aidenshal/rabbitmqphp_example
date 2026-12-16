@@ -75,9 +75,12 @@ class Browser:
         self.client = build_opener(ProxyHandler({}), NoRedirect(), HTTPCookieProcessor(CookieJar()),
                                    HTTPSHandler(context=ssl.create_default_context(cafile=ca)))
 
+    def can_submit(self):
+        return self.url in LOCAL.values()
+
     def page(self, path, form=None, redirect=None):
         # Check redirects directly so form data and cookies never follow a Location.
-        check(form is None or self.url in LOCAL.values(), "Writes require a test site")
+        check(form is None or self.can_submit(), "Writes require a test site")
         body = urlencode(form).encode() if form is not None else None
         try:
             response = self.client.open(self.url + "/" + path, body, timeout=40)
@@ -123,7 +126,10 @@ def ids(html):
 
 
 def exercise(url, names, report):
-    users = [Browser(url), Browser(url)]
+    check_accounts([Browser(url), Browser(url)], names, report)
+
+
+def check_accounts(users, names, report):
     dashboards = []
     levels = ["Entry-Level", "Student"]
     try:

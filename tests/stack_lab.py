@@ -1,6 +1,7 @@
-"""Ubuntu rehearsal with real PHP, MySQL and RabbitMQ. No production settings."""
+"""Private Ubuntu stack. --run uses fixtures, --city fetches NYC Open Data twice."""
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import signal
@@ -10,6 +11,7 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 
+import live_smoke
 from site_test import ROOT, check, check_site
 
 BROKER = "/usr/lib/rabbitmq/bin/rabbitmq-server"
@@ -38,7 +40,45 @@ def accepts(number):
         return False
 
 
-def exercise(home, processes, output):
+def city_checks(home, web, webserver, client, execute):
+    # Use the real HTTPS collector twice, with only the private lab QA settings.
+    original = {}
+    for batch in (1, 2):
+        result = execute(["php", "datasource/collect_jobs.php", "--qa"], deadline=60)
+        lines = result.splitlines()
+        check(lines and lines[0] == "Collector target: qa", "Expected the lab QA collector")
+        saved = re.fullmatch(r"Saved/updated ([0-9]+) postings\.", lines[-1])
+        check(saved and int(saved[1]) > 0, "Expected a confirmed city import")
+        rows = execute(client, "SELECT job_id, first_collected_at, collected_at FROM lab.applyweek_jobs")
+        entries = [line.split("\t") for line in rows.splitlines()]
+        arrivals = {job: first for job, first, last in entries}
+        check(len(arrivals) == len(entries) and 'NULL' not in arrivals.values(),
+              "Expected distinct jobs with arrival times")
+        print(f"PASS NYC import {batch} confirmed {saved[1]} jobs, {len(entries)} distinct rows")
+        if batch == 1:
+            check(len(entries) == int(saved[1]), "First import row count")
+            original = arrivals
+            time.sleep(1.1)  # MySQL timestamps are only precise to the second.
+        else:
+            check(original.items() <= arrivals.items(), "First collection times changed")
+            refreshed = sum(first < last for job, first, last in entries)
+            check(refreshed > 0 and refreshed + len(entries) - len(original) == int(saved[1]),
+                  "Expected repeated jobs to refresh without creating extra rows")
+            print(f"PASS {refreshed} repeat jobs kept their first arrival time")
+
+    # Only this test process can submit to the random port it just opened.
+    origin = f"http://127.0.0.1:{web}"
+
+    class LabBrowser(live_smoke.Browser):
+        def can_submit(self):
+            return (self.url == origin and webserver.poll() is None
+                    and Path(f"/proc/{webserver.pid}/cwd").resolve(strict=True) == home)
+
+    live_smoke.check_accounts([LabBrowser(origin), LabBrowser(origin)],
+                              ["lab_student_one", "lab_student_two"], print)
+
+
+def exercise(home, processes, output, city=False):
     env = {"PATH": "/usr/sbin:/usr/bin:/bin", "HOME": str(home), "LANG": "C.UTF-8",
            "MYSQL_TEST_LOGIN_FILE": str(home / "unused")}
     web, broker, epmd, dist = [port() for _ in range(4)]
@@ -142,6 +182,11 @@ EXCHANGE_TYPE = topic
     worker = start(["php", "testRabbitMQServer.php"])
     webserver = start(["php", "-S", "127.0.0.1:"+str(web), "-t", "sample"])
     wait_until(webserver, lambda: accepts(web), "PHP")
+    if city:
+        city_checks(home, web, webserver, client, execute)
+        check_events(execute, connect, 1)
+        return
+
     # Supply stable source records. The collector, broker and worker are real.
     (home/"api.php").write_text("""<?php
     class JobsAPI extends ArrayObject {
@@ -174,17 +219,21 @@ EXCHANGE_TYPE = topic
     check(execute(client, "SELECT COUNT(*) FROM lab.applyweek_jobs") == '2', "Idempotent import")
     print("PASS duplicate imports over private RabbitMQ to MySQL")
     check_site(home, web, simulate_timeout=False)
+    check_events(execute, connect, 2)
+
+
+def check_events(execute, connect, expected):
     execute(["php", "-r", connect+"""
         $q=new AMQPQueue($ch); $q->setName('applyweek.errors');
-        for ($i=0;$i<2;$i++) {
+        for ($i=0;$i<(int)$argv[1];$i++) {
             $m=$q->get(AMQP_AUTOACK);
             if (!$m) exit(1);
             $event=json_decode($m->getBody(),true);
             if ($event['event']!=='registration_duplicate' || $event['environment']!=='qa'
                 || strlen($event['event_id'])!==32) exit(2);
         }
-    """])
-    print("PASS both duplicate events delivered with QA tags and IDs")
+    """, str(expected)])
+    print(f"PASS duplicate registration events with QA tags and IDs: {expected}")
 
 
 def stop(process):
@@ -198,13 +247,14 @@ def stop(process):
 
 
 if __name__ == "__main__":
-    check(os.geteuid() != 0 and sys.argv[1:] == ["--run"], "Run as a regular user with --run")
+    check(os.geteuid() != 0 and sys.argv[1:] in (["--run"], ["--city"]),
+          "Run as a regular user with --run (fixtures) or --city (NYC Open Data)")
     os.umask(0o077)
     with TemporaryDirectory(prefix='aw-stack-', dir='/tmp') as temp:
         procs = []
         with (Path(temp)/"output.log").open('w') as output:
             try:
-                exercise(Path(temp), procs, output)
+                exercise(Path(temp), procs, output, city=sys.argv[1] == "--city")
             finally:
                 for proc in reversed(procs):
                     stop(proc)
