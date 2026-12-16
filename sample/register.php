@@ -55,67 +55,83 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="assets/style.css">
     <title>Register | ApplyWeek</title>
 </head>
 <body>
-    <h2>Register</h2>
+    <?php require __DIR__ . '/auth-header.php'; ?>
 
-    <?php if ($responseMessage !== ''): ?>
-        <p role="alert">
-            <?= htmlspecialchars($responseMessage, ENT_QUOTES, 'UTF-8') ?>
-        </p>
-    <?php endif; ?>
+    <main class="auth wrap">
+        <div class="auth-art">
+            <p>New York City</p>
+            <h1>Your next opportunity starts here.</h1>
+            <p>Explore city jobs and find opportunities that fit your goals.</p>
+        </div>
 
-    <form action="register.php" method="POST">
-        <input type="hidden" name="type" value="register">
+        <section class="auth-form">
+            <h2>Create an account</h2>
+            <p>Join ApplyWeek to start exploring city jobs.</p>
 
-        <label for="name">Name:</label><br>
-        <input
-            type="text"
-            id="name"
-            name="name"
-            maxlength="100"
-            required
-        ><br><br>
+            <?php if ($responseMessage !== ''): ?>
+                <p role="alert" style="color: #b00020;">
+                    <?= htmlspecialchars($responseMessage, ENT_QUOTES, 'UTF-8') ?>
+                </p>
+            <?php endif; ?>
 
-        <label for="username">Username:</label><br>
-        <input
-            type="text"
-            id="username"
-            name="username"
-            maxlength="32"
-            autocomplete="username"
-            required
-        ><br><br>
+            <form action="register.php" method="POST">
+                <input type="hidden" name="type" value="register">
 
-        <label for="email">Email:</label><br>
-        <input
-            type="text"
-            id="email"
-            name="email"
-            inputmode="email"
-            maxlength="254"
-            autocomplete="email"
-            required
-        ><br><br>
+                <label for="name">Name</label>
+                <input
+                    type="text"
+                    id="name"
+                    name="name"
+                    maxlength="100"
+                    required
+                >
 
-        <label for="password">Password:</label><br>
-        <input
-            type="password"
-            id="password"
-            name="password"
-            minlength="5"
-            maxlength="72"
-            autocomplete="new-password"
-            required
-        ><br>
-        <small>At least 5 characters.</small><br><br>
+                <label for="username">Username</label>
+                <input
+                    type="text"
+                    id="username"
+                    name="username"
+                    maxlength="32"
+                    autocomplete="username"
+                    required
+                >
 
-        <button type="submit">Register</button>
-    </form>
+                <label for="email">Email</label>
+                <input
+                    type="text"
+                    id="email"
+                    name="email"
+                    inputmode="email"
+                    maxlength="254"
+                    autocomplete="email"
+                    required
+                >
 
-    <p>
-        <a href="login.php">Already have an account? Log in</a>
-    </p>
+                <label for="password">
+                    Password <small>(at least 5 characters)</small>
+                </label>
+                <input
+                    type="password"
+                    id="password"
+                    name="password"
+                    minlength="5"
+                    maxlength="72"
+                    autocomplete="new-password"
+                    required
+                >
+
+                <button type="submit" class="primary">Create Account</button>
+
+                <p>
+                    Already have an account?
+                    <a href="login.php">Log in</a>
+                </p>
+            </form>
+        </section>
+    </main>
 </body>
 </html>
