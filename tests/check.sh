@@ -12,6 +12,7 @@ for script in deploy/*.sh deploy/*/*.sh logging/*.sh; do
 done
 python3 -IB tests/db_install.py
 python3 -B tests/live_smoke_test.py
+python3 -B tests/finish_test.py
 python3 -B tests/snapshot_test.py
 python3 -IB tests/check_logs_test.py
 python3 -B tests/console_test.py

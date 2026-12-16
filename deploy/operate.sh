@@ -19,12 +19,13 @@ remote() {
     esac
     opts=(-o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ClearAllForwardings=yes -o ConnectTimeout=10)
     if [[ -n $socket && -S $socket ]]; then opts+=(-S "$socket"); fi
-    echo "Server $1"
-    ssh -t "${opts[@]}" "$dest" "set -e; cd ~/git/$folder; test \"\$(git rev-parse HEAD)\" = $tip || { echo 'Review revisions differ. Stop and synchronize.'; exit 1; }; test -z \"\$(git status --porcelain)\"; $2"
+    echo "Server $1" >&2
+    ssh "${3:--t}" "${opts[@]}" "$dest" "set -e; cd ~/git/$folder; test \"\$(git rev-parse HEAD)\" = $tip || { echo 'Review revisions differ. Stop and synchronize.'; exit 1; }; test -z \"\$(git status --porcelain)\"; $2"
 }
 web="bash deploy/hosts/web.sh"
 package="~/applyweek-packages/applyweek-frontend-$version.tar.gz"
 case "$action" in
+    finish) source deploy/finish.sh ;;
     status)
         remote 1 'systemctl is-active applyweek-dev-web applyweek-qa-web applyweek-qa-install.path apache2; systemctl --user is-active applyweek-report.timer; for e in dev qa; do php tools/readiness.php "$e" || echo "Hold $e"; done'
         remote 2 'systemctl is-active applyweek-backend-dev applyweek-backend-qa applyweek-backend mysql; for e in dev qa prod; do php tools/planner_access.php "$e" || true; done'
@@ -67,6 +68,7 @@ case "$action" in
         ;;
     *)
         echo 'Use bash deploy/operate.sh STEP [version]. Default release is 1.0.12.'
+        echo 'finish     Run all release stages with conditional approval after Dev, QA and log checks'
         echo 'status     Read the current state and refresh the private report'
         echo 'prepare    Back up and migrate Dev, switch its worker, then enable Apache TLS'
         echo 'logs       Install the broker and three mirror timers after account staging'

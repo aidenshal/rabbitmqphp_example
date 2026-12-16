@@ -241,12 +241,14 @@ def active_qa(version):
     return line
 
 
-def review(version, reason):
+def review(version, reason, conditional=False):
     line = active_qa(version)
     if reason is None:
         verify_directory(QA, QA / "releases" / version, verified_files(line))
         replace(QA, "last-good", line)
-        history(QA, "GOOD", line, "Reviewer approved after QA tests")
+        note = ("Operator authorized promotion conditional on automated Dev, QA and log checks"
+                if conditional else "Reviewer approved after QA tests")
+        history(QA, "GOOD", line, note)
     else:
         good = (QA / "last-good").read_text().strip()
         check(line != good, "Use a previous known-good version to roll back an approved build")
@@ -292,7 +294,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("install", help="run by the QA systemd watcher")
-    for name in ("build", "stage-dev", "preview", "request", "approve", "reject", "stage-prod", "promote", "rollback"):
+    for name in ("build", "stage-dev", "preview", "request", "approve", "approve-tested", "reject", "stage-prod", "promote", "rollback"):
         sub = commands.add_parser(name)
         sub.add_argument("version")
         if name == "build":
@@ -318,6 +320,12 @@ def main():
         sources(args.version)
         if args.action == "request":
             request(line)
+        elif args.action == "approve-tested":
+            line = active_qa(args.version)
+            for folder in (QA, DEV):
+                check((folder / "smoke-passed").read_text().strip() == line and
+                      (folder / "last-installed").read_text().strip() == line, "Missing test evidence")
+            review(args.version, None, conditional=True)
         elif args.action in ("approve", "reject"):
             review(args.version, getattr(args, "reason", None))
         else:
