@@ -1,57 +1,63 @@
-# Server 2 · Show the running database copy
+# D11 · Continuous Production replication from Server 2 to Server 3
 
-**What to say.** “One MySQL process accepts writes. Another reads the first process’s change log and applies Production updates to a read-only copy. Both run on Server 2 because account records must stay on that machine. The check tells me whether the copy reached a particular transaction. Switching writers is a separate operation I demonstrate with practice data.”
+**What I would say in class**
 
-**In everyday terms.** One person writes in a notebook. A second person keeps a copy in the same room. They can compare their pages, but losing the room would still cost both copies.
+“Server 2 runs a dedicated MySQL database for Production. When I log in, my app creates a session. When I log out, it revokes the session. MySQL records those changes in its binary log. Server 3 receives that log over an encrypted connection and applies the changes to its own read-only database. I compare the log file and position to check that the second machine has caught up.”
 
-## Show the live result
+**In simpler terms**, Server 2 saves changes and Server 3 keeps a second copy up to date. The position tells me how far the copy has read and applied. A copy can briefly fall behind. The application still needs Server 2 to take writes.
 
-On Server 2, use your ordinary account. Keep the screen on the filtered output.
+## Show it in two minutes
 
-```bash
-cd ~/git/applyweek-rollout
-python3 -IB deploy/hosts/role_check.py
-systemctl is-active mysql applyweek-hsb applyweek-hsb-check.timer
-journalctl -b -u applyweek-hsb-check.service -n 20 --no-pager -o cat | grep '^PASS ' | tail -2
-ss -ltn | grep -E ':(3306|33060) '
-```
-
-The role check requires the most recent health job to have succeeded within three minutes. The journal excerpt is supporting evidence only. The timer runs the check once a minute. Both database ports should show only 127.0.0.1. The second MySQL process uses a private Unix socket and has no listening TCP port.
-
-For a deeper check, enter sudo privately on Server 2. This runs a new comparison in memory and displays no rows.
+1. On the Mac, run the command below. Enter SSH and sudo passwords off camera. Show the active stream count, file and position from Server 2, then the result from Server 3. Look for `ok`, `read_only` and `tls` set to true and a recent lag reading.
+2. Open [ApplyWeek over HTTPS](https://100.86.240.7/login.php). Use a designated account. Open Browse jobs and My plan. Sign out and return to `/plan.php`. Show the redirect to login. Keep credentials, real names and cookies off screen.
+3. Run the command again. The source should have advanced. The receiver must reach at least that checkpoint. If the file changed, use the new file number as well as the position. A busy site can produce additional writes. A position alone cannot identify an individual transaction.
 
 ```bash
-sudo /usr/bin/python3 -IB /etc/applyweek-hsb/production_copy.py --compare
+cd ~/git_codex/ApplyWeek
+bash deploy/operate.sh replica-check
 ```
 
-Look for matching rows across all five application tables, running I/O and SQL threads, TLS, the Production schema and the applied binary log checkpoint. This compares two snapshots in sequence, so retry in a quiet moment if new writes occur during the comparison. When checking during a live presentation, avoid running an import at the same time.
+On Server 3 the ordinary operator can show recent progress without displaying any account data.
 
-## Which code does what
+```bash
+systemctl is-active applyweek-receiver.service applyweek-receiver-check.timer
+journalctl -b -u applyweek-receiver-check.service -n 24 --no-pager -o cat | grep '"read_only"' | tail -3
+```
 
-| File | Explain it this way |
+During the December 16, 2026 move the worker paused for **1.1 seconds**. That measures the time until the worker started again, not the length of any individual user's interruption. All **248 rows across five tables** matched before startup. The first applied position was `prod-bin.000002 158`. After a real login and logout, the receiver showed `prod-bin.000002 2526` and reported zero seconds of lag. The operator also confirmed that the cross-host checkpoint command passed. These observations describe that run. Always show fresh output.
+
+## Where the data goes
+
+| Component | What to point to |
 | --- | --- |
-| [deploy/db/standby.py](../deploy/db/standby.py) | Checks that the source matches the expected environment. Creates a dedicated non-login service account, private data directory and root-only management settings. Installs the units only for the new copy. |
-| [ha/production_copy.py](../ha/production_copy.py) | `seed_spare` takes a consistent snapshot of the five tables and the log position. `verify` checks the source identity, one channel, filters, running threads, local-only socket and read-only flags. It waits for the source checkpoint and optionally compares the rows. |
-| [deploy/db/standby.conf](../deploy/db/standby.conf) | The second instance has its own server ID. Its filters apply `login` tables. It starts with writes blocked, network listeners disabled and bounded relay logs. |
-| [deploy/db/standby-apparmor.conf](../deploy/db/standby-apparmor.conf) | Gives the receiver access to its own data, socket and public CA. Its private service identity and policy are separate from the primary. |
-| [systemd/applyweek-hsb.service](../systemd/applyweek-hsb.service) | Starts and supervises the local copy. Only a loopback connection can reach the source from this service. |
-| [Health service](../systemd/applyweek-hsb-check.service) and [timer](../systemd/applyweek-hsb-check.timer) | Check the copy without changing either database. A failure goes to the system journal. |
+| Server 1 | The website sends application requests through RabbitMQ. During the move, a direct connection from Server 1 to the private replication port was blocked. |
+| Server 2 · Dev and QA | The original `mysql.service` still runs the two non-Production environments. A retained copy of the old Production schema is stale. Its former service login and old local replication login were locked. |
+| Server 2 · Production | MySQL ID `49002` serves the `login` schema. The worker connects locally through `/run/applyweek-hsb/mysql.sock`. The existing unit name `applyweek-hsb.service` was kept to reuse the memory allocation and AppArmor policy. It now runs the writable primary. Its former monitoring timer is disabled. |
+| Server 3 | MySQL ID `49003` runs under `applyweek-receiver.service`. It stores data on a separate 2 GiB LUKS2 volume, with a local socket and no listening database port. The service pulls changes from Server 2. Its timer checks progress about once a minute. |
+| Server 4 | The collector still goes through the broker. It needs no remote SQL login. |
 
-The primary has Production, Dev and QA schemas. Row-based messages from the shared binary log can pass through the private relay log before the replica filters them. Only the Production tables were present after catch-up. A requirement to exclude even temporary non-Production events from the log stream calls for a separate Production source instance. See [MySQL’s filtering rules](https://dev.mysql.com/doc/refman/8.4/en/replication-rules.html).
+The five tables are `users`, `sessions`, `applyweek_jobs`, `applyweek_preferences` and `applyweek_actions`. Dev and QA use a different MySQL process and a different log. The dedicated source has only one application schema. A second set of filters restricts the receiver to `login`.
 
-## Rehearse failure without interrupting anyone
+**Network boundary.** The application account is local only. There is one deliberate exception for replication. The source binds port 3312 to Server 2's Tailscale address. Systemd permits only Server 3's address. The replication account is restricted to that peer and requires TLS. The receiver checks the private CA and source identity. The connection was tested with TLS 1.3. Describe the exception explicitly if a rubric says “no remote access.” No public or remote application SQL service was added.
 
-Run these one at a time as the regular operator on Server 2. They create their own short-lived databases and use synthetic accounts.
+## Code walkthrough
+
+- [primary.py](../deploy/continuous/primary.py) checks the old copy and saves the original settings and a consistent backup. `configure_primary()` creates a fresh data directory. `cutover()` stops the Production worker, blocks the old service logins, copies the data and checks the app connection. It changes the worker dependency to the dedicated service. `delivery()` seals a fresh dump and its exact start position for the receiver.
+- [receiver.py](../deploy/continuous/receiver.py) sets up the encrypted volume, restricted MySQL service and monitoring timer. `receive()` validates the packet and compares a digest of deterministic row exports before starting replication. `status()` checks the exact source, filters, TLS settings, both replication threads, read-only state, five tables and the requested position. The I/O thread receives changes. The SQL thread applies them.
+- [operate.sh](../deploy/operate.sh) passes only the validated checkpoint between the two status commands. [role_check.py](../deploy/hosts/role_check.py) checks running services and recent evidence. The [MySQL reference](https://dev.mysql.com/doc/refman/8.4/en/replication-functions-synchronization.html) explains the position wait used for this check.
+- [Database maintenance](db-install.md) uses the root-owned marker `/var/lib/applyweek-primary-ready` to select the dedicated instance. Never restore a stale connection setting over a live writer. Once the new writer starts, recovery requires checking all later writes.
+
+## Recovery after a restart
+
+**After Server 3 reboots**, unlock the receiver manually in Mac Terminal. The receiver passphrase is separate from the earlier [one-time snapshot](production-seed.md). Keep it in your password manager. The mounted receiver will resume from its stored position.
 
 ```bash
-python3 -IB tests/production_copy_lab.py --run
-python3 -B ha/replica_lab.py --run
+~/git_codex/ApplyWeek-Unlock-Receiver.command
+~/git_codex/ApplyWeek-Check-Replica.command
 ```
 
-The [first lab](../tests/production_copy_lab.py) writes in all three environments, including a qualified table with a different default database. It checks write rejection on the copy, stops that copy, changes a row, restarts it and compares the data. The [second lab](standby.md) demonstrates a controlled role switch, logout and read-only rejoin. The live service never promotes a writer automatically. Both live database processes still share one host, disk and power supply. Independent host recovery would require a different approved location for account data.
+The equivalent unlock command on Server 3 is `sudo /usr/bin/python3 -IB /etc/applyweek-receiver/receiver.py unlock`. The passphrase stays in Terminal. If the source is temporarily unavailable, keep the replica read-only. Check Tailscale, clocks, disk space, the TLS certificate and the last error numbers. The source retains binary logs for seven days under the configured policy. If the required log is gone, plan a fresh consistent copy. Never guess a log position, skip a transaction or use the static snapshot as a live source. The private certificate was issued for two years. Review its expiry in advance.
 
-## Operator notes
+The original locked snapshot remains separate. The previous database and root-only migration backups remain on Server 2 for recovery. Temporary transfer packets were removed after import. Application account records were preserved. Do not share backups, settings, passphrases, private keys or database files in Git.
 
-The initial installer is a one-time action. Do not rerun it for a demonstration. It refuses an existing installation. On an eligible new Server 2 installation, first run `sudo /usr/bin/python3 -IB deploy/db/standby.py check` from the checkout. The Mac operator command is `bash deploy/operate.sh replica-install`. Keep client settings and the relay directory private. The loopback replication user is limited to encrypted replication and can read the source change stream. Keep account keys and backup contents out of source control.
-
-If the health check fails, keep Production on the primary, read the last check and confirm the primary and receiver services are active. Check the exact source, lag and error numbers privately before doing any repair. Avoid skipping events, moving the source position by hand, promoting a stale copy or switching the shared primary into read-only mode. An unwanted write or deletion can also replicate. Retain the separate [backup and restore procedure](db-install.md).
+**Limits.** Replication is asynchronous. Deletions also replicate, so keep independent backups. No live failover, promotion, outage simulation or reboot test was performed. Server 3 does not take writes automatically. Server 1 and Server 2 both depend on the Mac. See the [standby guide](standby.md) for the remaining service-level work.

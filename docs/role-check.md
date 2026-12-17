@@ -1,18 +1,18 @@
 # Checking each server for D07, D09, D11 and D13
 
-Run this from the checkout on each Ubuntu server as the regular operator. Servers 1 to 3 use `~/git/applyweek-rollout`. Server 4 uses `~/git/applyweek-collector-fix`.
+For the current release use `~/git_codex/ApplyWeek-Verify.command` on the Mac. It supplies the updated database checks to Servers 2 and 3. The pinned website checkouts contain the older checks. After synchronizing a checkout that includes the new replication code, you can run the following command locally as the ordinary operator.
 
 ```bash
 python3 -IB deploy/hosts/role_check.py
 ```
 
-The script reads local settings, systemd properties and the system journal. It does not restart services, run imports, connect to a database, submit forms or open event files. It prints fixed labels, counts and ages. The operator needs permission to read the journal.
+The script reads systemd properties, settings and the journal. On Server 2 it checks the Production database identity through the local application socket. On Server 3 it reads the latest verified replication result. It prints labels, counts, positions and ages. It never prints row contents or credentials.
 
 | Server | What a pass demonstrates |
 | --- | --- |
 | 1 | Dev and QA run from their own release directories on different ports with different RabbitMQ virtual hosts. Both Production Apache origins use the Production document root. The check verifies the Production configuration link only. The private file belongs to the web service. |
-| 2 | Each running worker uses the expected working directory, linked settings, virtual host and database name. Production uses `testhost` and `login`. Dev and QA each use their own names. The read-only receiver is running. Its latest health check reached a primary checkpoint and confirmed the login schema, TLS and local socket. Use the [private comparison](production-replica.md) for row equality. |
-| 3 | Each active log writer has its own environment and virtual host mapping. The latest journaled publisher run reported all three snapshots together within three minutes. |
+| 2 | The three PHP workers use their expected directories, broker virtual hosts and schemas. The Production identity check requires MySQL ID 49002, a writable login schema, binary logging and the dedicated application socket. The old local replica timer is disabled. |
+| 3 | Each log writer has the expected broker mapping and the publisher recently updated all three snapshots. The [Production receiver](production-replica.md) is read-only and has a recent successful TLS and checkpoint result for source 49002 and receiver 49003. |
 | 4 | Three enabled, active timers trigger distinct collectors. Each uses its own environment flag and virtual host. The latest journaled import for each reported a positive saved count within 26 hours. |
 
 Servers 1, 2 and 4 also verify all three mirror timers locally. A mirror must report a matching environment and event count within three minutes of the current time, on this boot. A scheduled service may finish silently when a queue is empty. The check also requires systemd to report a successful last result.

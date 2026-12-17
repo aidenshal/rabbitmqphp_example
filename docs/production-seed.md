@@ -1,6 +1,6 @@
 # A one-time Production copy on Server 3
 
-**Scope.** This is an encrypted snapshot. It contains the five Production tables as they appeared during one consistent database read. Server 3 has no active database connection to Server 2 after the import. A later change to an account, session or job stays on the original system. The existing same-host replica and the Production website are unchanged.
+**Earlier milestone.** This describes the original locked snapshot, which has no ongoing connection. The separate [live receiver](production-replica.md) uses its own encrypted volume and a new consistent starting point.
 
 ## How to explain it in a demo
 
@@ -28,7 +28,7 @@ test ! -e "/dev/mapper/${image%.luks}" &&
 echo 'PASS closed LUKS2 image'
 ```
 
-On Server 2, use `python3 -IB ~/git/applyweek-integration/deploy/hosts/role_check.py`. Its replication result describes the **local** MySQL receiver. Keep that result separate from the Server 3 snapshot.
+Check the current database roles with the Mac verification command described in [the role guide](role-check.md).
 
 ## Code walkthrough
 
@@ -40,11 +40,9 @@ On Server 2, use `python3 -IB ~/git/applyweek-integration/deploy/hosts/role_chec
 
 The vault passphrase is required for recovery. Store it separately in a password manager. Preserve the entire encrypted image, including its private database configuration. Never attach the image, real database files, credentials or temporary launcher to a code review. A failed run may leave a partial file without a marker. Investigate the last completed step before another attempt.
 
-## Why this does not finish the replication requirement
+## Why a fresh copy was needed
 
-The current Server 2 change log is shared by Production, Dev and QA. The installed receiver selects the Production schema when applying changes. Copying the unfiltered stream off Server 2 could transfer data from other environments. The snapshot avoids that by selecting only Production data at the source.
-
-This copy has no associated binary log position. Do not start replication at a guessed log position or point the live application at the snapshot. A future continuous setup needs a Production-only change stream, a matching starting snapshot and checkpoint, and verification that later Production changes arrive while other environments stay excluded. Any change to the existing source or receiver requires a separate maintenance decision. No takeover was attempted.
+The original shared MySQL log included Dev and QA. The static snapshot had no log position for replay. The later migration isolated the Production source, captured a new consistent copy with a position, and started Server 3 at that exact point. Keep the two encrypted volumes separate.
 
 ## Reproduce the offline checks
 
