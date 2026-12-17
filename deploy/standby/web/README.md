@@ -23,3 +23,15 @@ sudo /usr/bin/python3 -IB deploy/standby/web/install.py prepare
 ```
 
 The [unit](applyweek-standby-web.service) launches the [Apache configuration](apache.conf) under `applyweek-web4`. Site files live under `/srv/applyweek-standby/web/1.0.12`. The three integration links outside the document root point to `/etc/applyweek-standby/web/`. Initial messaging settings are disconnected. Provision the [Production client](../client/README.md) separately and verify the backend before routing traffic. The local certificate covers localhost and the loopback address. Any shared browser endpoint needs its own matching certificate.
+
+## Check the private application path
+
+The original site installer starts with disconnected messaging. After the dedicated broker and Server 2 observer pass their own checks, [connect.py](connect.py) changes the private site's library link to the reviewed client in `/etc/applyweek-ha/client`. The old library stays in place for recovery. The connector checks the original settings, the listener, and the absence of a shared route before making the change. It restores the earlier link if the first planner check fails.
+
+```bash
+sudo /usr/bin/python3 -IB deploy/standby/web/connect.py
+systemctl is-active applyweek-standby-planner.timer
+journalctl -b -u applyweek-standby-planner.service -n 8 --no-pager -o cat
+```
+
+The timer asks the planner for a read-only result about every two minutes. The command runs as the web service account, loads the website's actual library and INI, and receives an encrypted reply from the Server 2 observer. It never submits credentials to the website or changes where the gateway sends traffic. A passing check establishes that the planner can answer. The observer cannot handle a customer login or update an application. Keep local routing inactive until a serving worker is verified separately.

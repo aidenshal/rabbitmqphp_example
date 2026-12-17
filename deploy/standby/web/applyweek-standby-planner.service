@@ -1,0 +1,23 @@
+[Unit]
+Description=Read the planner through the private Server 4 website client
+After=applyweek-standby-web.service network-online.target
+ConditionHost=it490server4
+[Service]
+Type=oneshot
+User=applyweek-web4
+Group=applyweek-web4
+WorkingDirectory=/srv/applyweek-standby/web/1.0.12
+ExecStartPre=/usr/bin/systemctl is-active --quiet applyweek-standby-web.service
+ExecStart=/usr/bin/php /etc/applyweek-ha/client/probe.php /srv/applyweek-standby/web/1.0.12
+TimeoutStartSec=40
+UMask=0077
+LimitCORE=0
+MemoryMax=80M
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=100.86.240.7/32 100.95.194.75/32 100.86.153.21/32
