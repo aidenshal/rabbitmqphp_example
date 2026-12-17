@@ -1,12 +1,12 @@
 # Supervised Production database handoff
 
-**Offline preparation only. No handoff has been run.** [handoff.py](handoff.py) covers a planned move from Server 2 to Server 3 with both machines present. The staging installer places inactive files only. No automatic promotion is enabled. The application on Server 2 keeps its current role while these files are in the repository.
+**The inactive services are installed. No handoff has been run.** [handoff.py](handoff.py) covers a planned move from Server 2 to Server 3 with both machines present. The staging installer places inactive files only. No automatic promotion is enabled. Server 2 remains the writer.
 
 A vote says which worker should run. A fence stops the old worker and database from accepting changes. We need both. In particular, a missing heartbeat could just mean a broken network. If Server 2 is unreachable, this procedure stops. It cannot prove from a timeout that the old writer has stopped or that its last committed row arrived.
 
 ## Safe preparation before the window
 
-The only offline check is `python3 -IB deploy/standby/roles/test_stage.py`. It reads the source and compares file hashes and systemd paths without importing deployment code.
+Run `python3 -IB deploy/standby/roles/test_stage.py` to compare file hashes and systemd paths without executing a role operation. [The enrollment tests](test_enroll.py) check the sealed packet with invented credentials. They require Python cryptography and PHP sodium.
 
 [stage.py](stage.py) targets Server 2 and Server 3 only. In a reviewed checkout, its `check` action checks local inputs and expected services. The separate `install` action places the files, verifies systemd definitions and reloads the unit list. Existing files must match exactly. Neither action copies secrets, changes MySQL, issues a permit or starts a service. Perform any approved staging **before** generating a handoff identity or enrolling the Server 3 worker.
 
@@ -17,8 +17,14 @@ sudo /usr/bin/python3 -IB deploy/standby/roles/stage.py install
 
 * Both machines receive `/etc/applyweek-handoff/handoff.py`. Server 2 also receives the inactive reverse monitor and timer. Its [existing installer](../worker/install.py) must already have installed the broker observer, dormant serving unit and current [serving proof](../worker/README.md). The current website and worker continue using their original queue.
 * Server 3 receives [its own static serving unit](applyweek-quorum-worker.service). The installer reuses the reviewed PHP files from `/opt/applyweek-standby-worker` in a separate `/opt/applyweek-quorum-worker` directory. The serving unit can access the receiver socket through its supplementary group. The read-only probe continues independently. There is no startup target for the serving unit.
-* The Server 3 unit expects two private files under `/var/lib/applyweek-receiver/vault/standby`. The [database setup](../database/README.md) created `writer.ini` for its locked local account. The separate broker enrollment file `worker.json` is intentionally **absent** until specifically authorized. Its source would be Server 2's root-only `/etc/applyweek-quorum-worker/worker.json`. Transfer only that file over a separately approved authenticated channel into the encrypted vault as root, mode 0600. Never copy Server 2's database credentials. Do not reuse the original enrollment folders, publish credentials or include them in a bundle.
+* The Server 3 unit expects two private files under `/var/lib/applyweek-receiver/vault/standby`. The [database setup](../database/README.md) created `writer.ini` for its locked local account. [The one-time enrollment](enroll.py) installed only the approved broker account and message key as `worker.json` in that encrypted volume. Its source was Server 2's root-only `/etc/applyweek-quorum-worker/worker.json`. Server 2's database credentials stayed on Server 2. Neither file belongs in a bundle or a recording.
 * Before `ready` can sign, the installed Server 3 unit must be loaded, static, unchanged and inactive. The code checks both credentials and the private socket. Server 2 checks its own installed units and compares a fresh, run-specific HMAC of the worker enrollment with the signed proof from Server 3 before stopping any worker. This proves matching credentials. It does not test an authenticated broker connection or issue an authorization.
+
+## What enrollment verified
+
+The approved transfer used SSH with existing host keys. Server 3 generated a temporary key pair. Server 2 sealed only the three broker fields to its public key. Server 3 compared the packet checksum from a separate authenticated read, decrypted it, checked its age, run ID, account and key pair, then verified the private file on disk. It removed the temporary decryption key. The extra encrypted delivery on Server 3 was removed. The sealed sender packet in Server 2's volatile `/run` directory expires with that boot. No request was consumed and no permit was issued. Rerunning the installer after enrollment is deliberately blocked.
+
+For a repeatable check, run `python3 -IB deploy/standby/check.py` as the regular operator on each host from the reviewed branch. Look for the original backend and separate observer on Server 2, then the read-only standby and the inactive serving worker on Server 3. Keep all role-changing commands below out of a normal demonstration.
 
 ## Review before scheduling downtime
 
