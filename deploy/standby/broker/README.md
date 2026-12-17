@@ -1,6 +1,6 @@
 # Production queue standby
 
-ApplyWeek has three physical computers. Servers 1 and 2 are VMs on the same Mac, so only Server 1 has a broker vote. Server 3 and Server 4 each get one vote. Each Production request and error queue has its own leader and two followers. A majority of two elects a leader and confirms a change. Losing two members prevents a majority. Read the [RabbitMQ quorum queue guide](https://www.rabbitmq.com/docs/quorum-queues) for the limits on availability and delivery.
+Servers 1, 3 and 4 each run one broker on a different physical computer. Server 2 shares the Mac with Server 1, so it runs the worker without a second broker vote. A [quorum queue](https://www.rabbitmq.com/docs/quorum-queues) keeps one copy per broker. Two of the three copies form a majority. The setup checks used all three machines and left customer traffic on the original `testhost/testQueue` route.
 
 ## What the operator can show
 
@@ -10,23 +10,37 @@ On an enrolled node, run this read-only command in a private Terminal. Keep the 
 sudo /usr/bin/python3 -IB /etc/applyweek-mq/cluster.py status
 ```
 
-Look for three cluster members, three online copies for each queue, one leader per queue, and `permissions_checked` set to true. The consumer counts reflect the clients actually connected. A queue with no consumers has no active handler. The check requires *all three* members for a complete installation result. A two-member majority may still serve traffic but this command will flag degraded redundancy.
+The installation check confirmed `members: 3`, three online copies and a leader for both `applyweek.requests` and `applyweek.errors`, and `permissions_checked: true`. This check flags any missing member even if two copies can still form a majority.
 
-On Server 3, the check timer verifies cluster and queue membership about every 90 seconds. The periodic check skips the more expensive role and permission checks.
+**Why can consumers be zero?** RabbitMQ counts subscribed consumers. The [Server 2 observer](../worker/live_worker.php) asks for one message at a time with `get()` and waits a quarter of a second when the queue is empty. It never subscribes. Check its service on Server 2, then show the corresponding reply on Server 4.
+
+```bash
+# Server 2
+systemctl is-active applyweek-backend applyweek-quorum-observe
+
+# Server 4
+systemctl is-active applyweek-standby-planner.timer
+journalctl -b -u applyweek-standby-planner.service -n 12 --no-pager -o cat | grep 'PASS planner_ready'
+```
+
+The [timer](../web/applyweek-standby-planner.timer) runs roughly every two minutes. A fresh PASS shows that the private site's PHP client sent a request, the observer read the Production primary, and the client verified its encrypted reply. No login or import occurs. The current observer accepts only this readiness operation.
+
+On Server 3, the timer checks cluster and queue membership about every 90 seconds. Its output shows `permissions_checked: false` because the full permission review runs only in the manual status command.
 
 ```bash
 systemctl is-active applyweek-mq applyweek-mq-epmd applyweek-mq-check.timer
 journalctl -b -u applyweek-mq-check.service -o cat -n 20 --no-pager | grep '"members"'
+journalctl -u applyweek-standby-logs-check.service -o cat -n 8 --no-pager | grep 'PASS aw_logs'
 ```
 
-Explain that successful membership checks demonstrate replication of the queues. A separate read request and matching reply are needed to prove that a PHP worker answers through the new route. Queue health on its own cannot establish that the website has switched to these brokers or that a real outage has been tested.
+The last command shows the [one-time passive inspection](../logs/README.md) if the journal still retains it. It verified that the reader account could inspect the error queue. It read no message. The optional consumer remains disabled and existing Production logging continues separately.
 
 ## How the parts fit together
 
 - [The installer](cluster.py) starts a separate broker and a private Erlang node mapper as `applyweek-mq`. A separate service home, cookie, data directory, log directory, node names and ports keep the existing RabbitMQ services and their virtual hosts in place. No web management plugin is enabled.
 - Application clients reach port 5678 on a Tailscale address. The private mapper uses 14369 and the brokers communicate on 25678. The configuration uses [static peer discovery](https://www.rabbitmq.com/docs/cluster-formation) and a process-specific host map. The script leaves the machine's hosts file alone.
 - The cluster contains one Production virtual host, `applyweek_live`. The topic exchange `applyweek.topic` sends routing key `jobs` to the durable queue `applyweek.requests`. The broker creates an exclusive, temporary reply queue per request. The `aw_logs` role can only read the separate `applyweek.errors` queue.
-- The application must wait for publisher confirmations and acknowledge a request after the work succeeds. Duplicate requests need a stable request ID and safe handling by the worker. An exclusive reply queue can disappear if its client disconnects. Never assume a missing reply proves a write failed. See [RabbitMQ reliability](https://www.rabbitmq.com/docs/reliability).
+- The observer waits for the broker to confirm its reply before acknowledging a successful request. A client that disconnects can lose its temporary queue. The [client](../client/rabbitMQLib.inc) avoids automatically repeating a request once publication starts. See [RabbitMQ reliability](https://www.rabbitmq.com/docs/reliability).
 
 ## Provisioning reference
 
