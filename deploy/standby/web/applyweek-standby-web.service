@@ -1,0 +1,30 @@
+[Unit]
+Description=ApplyWeek Server 4 private HTTPS origin
+After=network.target
+
+[Service]
+Type=exec
+User=applyweek-web4
+Group=applyweek-web4
+RuntimeDirectory=applyweek-standby-web
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStartPre=/usr/sbin/apache2 -t -f /etc/applyweek-standby/web/apache.conf
+ExecStart=/usr/sbin/apache2 -f /etc/applyweek-standby/web/apache.conf -DFOREGROUND
+KillMode=mixed
+Restart=on-failure
+RestartSec=8
+LimitCORE=0
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32 100.86.240.7/32 100.95.194.75/32 100.86.153.21/32
+MemoryHigh=320M
+MemoryMax=480M
+
+[Install]
+WantedBy=multi-user.target
