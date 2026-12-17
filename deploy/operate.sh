@@ -6,13 +6,16 @@ action=${1:-help}
 version=${2:-1.0.12}
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 branch=review/applyweek
-tip=$(git rev-parse "$branch")
+if [[ $action != replica-check ]]; then tip=$(git rev-parse "$branch"); fi
 remote() {
     local dest folder socket=
     folder=applyweek-rollout
     case "$1" in
         1) dest=aiden_shal@192.168.64.7; socket=/tmp/applyweek-frontend-$(id -u) ;;
-        2) dest=aiden_shal@192.168.64.9; socket=/tmp/applyweek-backend-$(id -u) ;;
+        2) dest=aiden_shal@192.168.64.9; socket=/tmp/applyweek-backend-$(id -u)
+           if [[ $action == replica-check && -S /tmp/applyweek-seed-$(id -u) ]]; then
+               socket=/tmp/applyweek-seed-$(id -u)
+           fi ;;
         3) dest=aidens@100.95.194.75 ;;
         4) dest=aiden@100.86.153.21; folder=applyweek-collector-fix ;;
         *) exit 2 ;;
@@ -20,18 +23,58 @@ remote() {
     opts=(-o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ClearAllForwardings=yes -o ConnectTimeout=10)
     if [[ -n $socket && -S $socket ]]; then opts+=(-S "$socket"); fi
     echo "Server $1" >&2
+    # The installed health checkers are independent of the rollout checkout.
+    if [[ $action == replica-check ]]; then
+        ssh "${3:--t}" "${opts[@]}" "$dest" "set -e; $2"
+        return
+    fi
     ssh "${3:--t}" "${opts[@]}" "$dest" "set -e; cd ~/git/$folder; test \"\$(git rev-parse HEAD)\" = $tip || { echo 'Review revisions differ. Stop and synchronize.'; exit 1; }; test -z \"\$(git status --porcelain)\"; $2"
+}
+legacy_only='marker=/var/lib/applyweek-primary-ready
+    if [ -e "$marker" ] || [ -L "$marker" ]; then
+        echo "The old Server 2 receiver is retired. Use replica-check." >&2
+        exit 1
+    fi'
+
+check_replica() {
+    local checkpoint pattern='^(prod-bin\.[0-9]{6,}) ([0-9]+)$'
+    # Keep interactive sudo prompts visible. Only the last line goes to Server 3.
+    check_output=$(mktemp "${TMPDIR:-/tmp}/applyweek-check.XXXXXXXX")
+    trap 'rm -f -- "$check_output"' EXIT
+    remote 2 '
+        marker=/var/lib/applyweek-primary-ready
+        if [ -L "$marker" ]; then exit 1
+        elif [ -f "$marker" ]; then
+            sudo /usr/bin/python3 -IB /etc/applyweek-hsb/primary.py status
+        elif [ ! -e "$marker" ]; then
+            sudo /usr/bin/python3 -IB /etc/applyweek-hsb/production_copy.py --compare
+            echo "Local comparison complete"
+        else exit 1
+        fi' | tee "$check_output"
+    checkpoint=$(tail -n 1 "$check_output")
+    checkpoint=${checkpoint%$'\r'}
+    if [[ $checkpoint == "Local comparison complete" ]]; then return; fi
+    # Only a binary log filename and numeric position may enter the SSH command.
+    if [[ $checkpoint =~ $pattern ]]; then
+        remote 3 "sudo /usr/bin/python3 -IB /etc/applyweek-receiver/receiver.py status ${BASH_REMATCH[1]} ${BASH_REMATCH[2]}"
+    else
+        echo 'Invalid Production checkpoint. Check Server 2.' >&2
+        return 1
+    fi
 }
 web="bash deploy/hosts/web.sh"
 package="~/applyweek-packages/applyweek-frontend-$version.tar.gz"
 case "$action" in
     verify) source deploy/verify.sh ;;
     replica-install)
-        remote 2 'sudo /usr/bin/python3 -IB deploy/db/standby.py install' ;;
+        remote 2 "$legacy_only
+            sudo /usr/bin/python3 -IB deploy/db/standby.py install" ;;
     replica-shutdown-check)
-        remote 2 'sudo /usr/bin/python3 -IB deploy/db/standby.py check-shutdown' ;;
+        remote 2 "$legacy_only
+            sudo /usr/bin/python3 -IB deploy/db/standby.py check-shutdown" ;;
     replica-check)
-        remote 2 'sudo /usr/bin/python3 -IB /etc/applyweek-hsb/production_copy.py --compare' ;;
+        check_replica
+        exit 0 ;;
     finish) source deploy/finish.sh ;;
     status)
         remote 1 'systemctl is-active applyweek-dev-web applyweek-qa-web applyweek-qa-install.path apache2; systemctl --user is-active applyweek-report.timer; for e in dev qa; do php tools/readiness.php "$e" || echo "Hold $e"; done'
@@ -75,8 +118,8 @@ case "$action" in
         ;;
     *)
         echo 'Use bash deploy/operate.sh STEP [version]. Default release is 1.0.12.'
-        echo 'replica-install  Install one private read-only Production receiver on Server 2'
-        echo 'replica-check    Verify the running receiver and compare the five tables privately'
+        echo 'replica-install  Install the original local receiver before migration only'
+        echo 'replica-check    Verify the Server 3 checkpoint or compare the original Server 2 copy'
         echo 'verify     Check the installed release, web pair, workers, timers and TLS without submitting forms'
         echo 'finish     Run all release stages with conditional approval after Dev, QA and log checks'
         echo 'status     Read the current state and refresh the private report'

@@ -58,5 +58,61 @@ class Finish(unittest.TestCase):
         self.assertEqual(self.simulate(version="1.0.13"), [])
 
 
+class ReplicaCheck(unittest.TestCase):
+    def run_operator(self, action="replica-check", marker=True, checkpoint="prod-bin.000001 1234", fail=""):
+        # Replace every external action. The fake SSH runs the same remote
+        # shell conditionals against a temporary marker and stubbed sudo.
+        stubs = r'''
+git() {
+    echo git >> "$HOME/actions"
+    if [[ $1 == rev-parse ]]; then echo fixture; fi
+}
+ssh() {
+    echo "ssh ${@: -2:1}" >> "$HOME/actions"
+    (eval "${!#}")
+}
+sudo() {
+    echo "$*" >> "$HOME/actions"
+    if [[ $3 == */primary.py ]]; then printf 'Checked primary\r\n%s\r\n' "$CHECKPOINT"; fi
+    if [[ -n $FAIL && $3 == *"$FAIL" ]]; then return 1; fi
+}
+'''
+        with TemporaryDirectory() as folder:
+            home = Path(folder)
+            (home / "git/applyweek-rollout").mkdir(parents=True)
+            (home / "deploy").mkdir()
+            (home / "deploy/refresh.sh").write_text('echo refresh >> "$HOME/actions"\n')
+            if marker:
+                (home / "ready").touch()
+            script = home / "deploy/operate.sh"
+            source = (ROOT / "deploy/operate.sh").read_text()
+            script.write_text(stubs + source.replace("/var/lib/applyweek-primary-ready", '"$HOME/ready"'))
+            env = dict(os.environ, HOME=folder, CHECKPOINT=checkpoint, FAIL=fail)
+            result = subprocess.run(["bash", str(script), action], env=env, capture_output=True, timeout=10)
+            return result.returncode, (home / "actions").read_text().splitlines()
+
+    def test_replica_modes(self):
+        self.assertEqual(self.run_operator(marker=False), (0, [
+            "ssh aiden_shal@192.168.64.9", "/usr/bin/python3 -IB /etc/applyweek-hsb/production_copy.py --compare"]))
+        self.assertEqual(self.run_operator(), (0, [
+            "ssh aiden_shal@192.168.64.9", "/usr/bin/python3 -IB /etc/applyweek-hsb/primary.py status",
+            "ssh aidens@100.95.194.75", "/usr/bin/python3 -IB /etc/applyweek-receiver/receiver.py status prod-bin.000001 1234"]))
+        self.assertNotEqual(self.run_operator(fail="receiver.py")[0], 0)
+        self.assertNotEqual(self.run_operator(marker=False, fail="production_copy.py")[0], 0)
+
+    def test_reject_unsafe_checkpoints_and_old_operations(self):
+        for args in [dict(fail="primary.py"), dict(checkpoint="bad 123"), dict(checkpoint="prod-bin.000001 123; true")]:
+            code, actions = self.run_operator(**args)
+            self.assertNotEqual(code, 0)
+            self.assertEqual(len(actions), 2)
+        for action in ["replica-install", "replica-shutdown-check"]:
+            code, actions = self.run_operator(action)
+            self.assertNotEqual(code, 0)
+            self.assertFalse(any("standby.py" in line for line in actions))
+            code, actions = self.run_operator(action, marker=False)
+            self.assertEqual(code, 0)
+            self.assertTrue(any("standby.py" in line for line in actions))
+
+
 if __name__ == "__main__":
     unittest.main()
