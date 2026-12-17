@@ -37,7 +37,7 @@ SERVICE = 'applyweek-hsb.service'
 TIMER = 'applyweek-hsb-check.timer'
 WORKER = 'applyweek-backend.service'
 DROP = Path('/etc/systemd/system') / (SERVICE+'.d/80-dedicated.conf')
-DEPEND = Path('/etc/systemd/system') / (WORKER+'.d/80-dedicated.conf')
+WORKER_UNIT = Path('/etc/systemd/system') / WORKER
 PUBLIC_CA = HOME / '.applyweek-source-ca.pem'
 OLD_FEED = "'aw_prod_stream'@'127.0.0.1'"
 SERVER, PEER, PORT = '100.103.127.97', '100.95.194.75', 3312
@@ -177,7 +177,7 @@ def config_test():
 
 
 def backup_before_changes(key):
-    for path in (WORK,READY,STORE,DROP,DEPEND,REQUEST,PUBLIC_CA):
+    for path in (WORK,READY,STORE,DROP,REQUEST,PUBLIC_CA):
         require(not os.path.lexists(path),'An earlier move exists. Check '+str(path))
     require(CONF.read_bytes()==(ROOT/'deploy/db/standby.conf').read_bytes(),'Unexpected live receiver file')
     require((ETC/'production_copy.py').read_bytes()==(ROOT/'ha/production_copy.py').read_bytes(),
@@ -225,8 +225,8 @@ def reset_original():
         atomic(APP,(WORK/'original.ini').read_bytes(),owner=USER)
     if (WORK/'writer').exists():
         lock_old(False)
-    if DEPEND.exists():
-        DEPEND.unlink()
+    if (WORK/'worker.service').exists():
+        atomic(WORKER_UNIT,(WORK/'worker.service').read_bytes(),0o644)
         system('daemon-reload')
     system('start',WORKER)
     system('stop',SERVICE)
@@ -402,13 +402,26 @@ def interrupted(*_):
     raise RuntimeError('Maintenance interrupted')
 
 
+def worker_unit(original):
+    # A systemd drop-in cannot clear an existing Requires dependency.
+    require(original.count('mysql.service')==2 and
+            '\nAfter=network-online.target mysql.service\nRequires=mysql.service\n' in original,
+            'Unexpected worker dependencies')
+    return original.replace('After=network-online.target mysql.service\nRequires=mysql.service',
+        'After=network-online.target '+SERVICE+'\nWants='+SERVICE).replace(
+        '[Service]\n','[Service]\nExecStartPre=/usr/bin/test -S /run/applyweek-hsb/mysql.sock\n')
+
+
 def cutover():
     require((WORK/'staged').is_file() and not READY.exists() and not os.path.lexists(REQUEST),
             'Require an unactivated primary and a fresh packet path')
     require(APP.read_bytes()==(WORK/'original.ini').read_bytes(),'Live database settings have changed')
     verify_primary()
     require(not NEW.sql('SHOW TABLES FROM login'),'Target must be empty')
-    require(not DEPEND.exists(),'Worker drop-in already exists')
+    require(not WORKER_UNIT.is_symlink() and WORKER_UNIT.read_bytes()==(ROOT/'systemd'/WORKER).read_bytes(),
+            'Review the Production service file')
+    candidate=worker_unit(WORKER_UNIT.read_text())
+    atomic(WORK/'worker.service',WORKER_UNIT.read_bytes())
     for unit in ['mysql.service',WORKER,SERVICE]:
         system('is-active',unit)
     writer=original_writer()
@@ -430,9 +443,12 @@ def cutover():
         atomic(APP,(WORK/'candidate.ini').read_bytes(),owner=USER)
         config_test()
         delivery()
-        atomic(DEPEND,'[Unit]\nWants='+SERVICE+'\nAfter='+SERVICE+'\n',0o644)
+        atomic(WORKER_UNIT,candidate,0o644)
         atomic(ETC/'primary.py',Path(__file__).read_bytes())
         system('daemon-reload')
+        require(SERVICE in system('show',WORKER,'-p','After','--value').split() and
+                'mysql.service' not in system('show',WORKER,'-p','Requires','--value').split(),
+                'Check the Production worker dependency')
         # Once activated, the old database must never receive newer Production writes.
         atomic(READY,'49002\n',0o644)
     except BaseException:
