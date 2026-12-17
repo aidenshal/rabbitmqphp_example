@@ -20,11 +20,11 @@ class LocalConnection(HTTPConnection):
         self.sock = self.context.wrap_socket(raw,server_hostname=self.host)
 
 
-def check_pages(name, port, certificate):
+def check_pages(name, port, certificate, connection_type=LocalConnection):
     context=ssl.create_default_context(cafile=certificate)
     for page in ['login.php','register.php','version.txt','assets/style.css',
                  'dashboard.php','jobs.php','plan.php']:
-        connection=LocalConnection(name,port,context)
+        connection=connection_type(name,port,context)
         try:
             connection.request('GET','/'+page,headers={'Connection':'close'})
             response=connection.getresponse()
