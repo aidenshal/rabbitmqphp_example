@@ -108,6 +108,13 @@ case "$action" in
         ;;
     production)
         # Check release evidence before allowing any Production database work.
+        # Older rollout trees always target the shared mysql.service socket.
+        remote 2 'if test -f /var/lib/applyweek-primary-ready; then
+            grep -Fq /var/lib/applyweek-primary-ready deploy/db/install.py &&
+            grep -Fq /run/applyweek-hsb/mysql.sock deploy/db/install.py ||
+                { echo "Update the reviewed rollout checkout for the dedicated primary first." >&2; exit 1; }
+            php tools/planner_access.php prod
+        fi' -T
         remote 1 "test -r /etc/applyweek/site.crt; cd ~/applyweek-deploy/qa; cmp last-good last-installed; cmp last-good smoke-passed; grep -Fqx \"$version \$(sha256sum $package | cut -c1-64)\" last-good"
         remote 1 "python3 -B deploy/release.py stage-prod $version"
         remote 2 'sudo bash deploy/hosts/worker.sh prod'

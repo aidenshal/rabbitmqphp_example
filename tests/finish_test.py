@@ -113,6 +113,12 @@ sudo() {
             self.assertEqual(code, 0)
             self.assertTrue(any("standby.py" in line for line in actions))
 
+    def test_block_legacy_production_installer(self):
+        code, actions = self.run_operator("production")
+        self.assertNotEqual(code, 0)
+        self.assertIn("ssh aiden_shal@192.168.64.9", actions)
+        self.assertFalse(any("192.168.64.7" in line or "worker.sh" in line for line in actions))
+
 
 if __name__ == "__main__":
     unittest.main()
