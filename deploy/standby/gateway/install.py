@@ -80,13 +80,16 @@ def check_leaf(path, dns, ip):
         run('openssl', 'verify', '-purpose', 'sslserver', '-CAfile', path, flag, name, path)
 
 
-def identity(dns):
-    leaf, pem = ETC/'service.crt', ETC/'service.pem'
+def identity(dns, directory=ETC):
+    leaf, pem = directory/'service.crt', directory/'service.pem'
     if not os.path.lexists(leaf) and not os.path.lexists(pem):
         with TemporaryDirectory(dir=ETC) as tmp:
             key, public = Path(tmp)/'key', Path(tmp)/'leaf'
+            # OpenSSL chooses a self-signed issuer by subject. Both hosts have the
+            # same DNS and IP SANs, so give each leaf a distinct issuer name.
+            subject = '/CN=applyweek/OU='+socket.gethostname()
             run('openssl', 'req', '-x509', '-newkey', 'rsa:3072', '-nodes', '-sha256', '-days', '90',
-                '-config', '/dev/stdin', '-subj', '/CN=applyweek',
+                '-config', '/dev/stdin', '-subj', subject,
                 '-addext', 'subjectAltName=DNS:'+dns+',IP:'+VIP,
                 '-addext', 'basicConstraints=critical,CA:FALSE', '-addext', 'extendedKeyUsage=serverAuth',
                 '-keyout', key, '-out', public, data=b'[req]\ndistinguished_name=dn\n[dn]\n')

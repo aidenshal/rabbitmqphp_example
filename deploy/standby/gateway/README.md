@@ -64,3 +64,16 @@ These commands are reserved for a later approved handoff. Do not use them to tes
 ## Offline review
 
 Run `python3 -IB deploy/standby/gateway/test_gateway.py` and `luac -p deploy/standby/gateway/route.lua`. The static checks do not open a listener, make a request, create a marker, or simulate a host failure. Review [HAProxy configuration](https://docs.haproxy.org/3.2/configuration.html) and its [Lua API](https://www.arpalert.org/src/haproxy-lua-api/3.0/index.html) when upgrading.
+
+## Verify the two public certificates together
+
+The first two unadvertised gateways shared the same self-signed subject. OpenSSL could verify either certificate alone but selected the wrong issuer when both leaves were in one file. The installer now uses a separate organizational unit per host. [The one-time correction](distinct_leaf.py) only accepts the original Server 4 test fingerprint, checks the new pair, and restores the earlier leaf on a failed health check. It is unnecessary for new installations.
+
+Use copies of the two verified public certificates in a private review directory. This example does not install a system trust root.
+
+```bash
+cat Server-1.crt Server-4.crt > ApplyWeek-HTTPS.crt
+openssl verify -purpose sslserver -verify_ip 100.119.222.239 -CAfile ApplyWeek-HTTPS.crt Server-1.crt Server-4.crt
+```
+
+Run `python3 -IB deploy/standby/gateway/check_pages.py` from the reviewed checkout on each web host. This sends seven signed-out requests to the local gateway. Server 4 also checks seven requests directly against the independent Apache copy. A login form and protected redirects do not test a signed-in path.
