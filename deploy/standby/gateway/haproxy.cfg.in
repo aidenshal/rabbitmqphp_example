@@ -1,0 +1,49 @@
+# Private TLS listener. Tailscale Serve forwards raw TCP only.
+global
+    maxconn 128
+    ssl-default-bind-options ssl-min-ver TLSv1.2 no-tls-tickets
+    ssl-default-server-options ssl-min-ver TLSv1.2
+@S4_LUA@
+
+defaults
+    mode http
+    timeout connect 4s
+    timeout client 45s
+    timeout server 40s
+    timeout http-request 10s
+    timeout http-keep-alive 5s
+    timeout check 4s
+    retries 0
+    retry-on none
+    option http-server-close
+
+frontend applyweek
+    bind 127.0.0.1:9444 ssl crt "${CREDENTIALS_DIRECTORY}/service.pem"
+    acl allowed_host req.hdr(host),lower -m str @DNS@ @DNS@:443 @VIP@ @VIP@:443
+    http-request deny deny_status 400 unless allowed_host
+    http-request deny deny_status 400 unless { req.hdr_cnt(host) eq 1 }
+    http-request deny unless { method GET HEAD POST }
+    http-request del-header Forwarded
+    http-request del-header X-Forwarded-Host
+    http-request del-header X-Forwarded-Proto
+    http-request del-header X-Forwarded-For
+    http-request del-header X-Real-IP
+    http-request del-header X-Original-URL
+@S4_GATE@
+    # Permit only the app's relative redirects. Preserve Set-Cookie and the POST/303 flow.
+    acl app_location res.fhdr(Location) -m reg '^/?(login|dashboard|register|jobs|plan)\.php([?#][A-Za-z0-9_=&?#-]+)?$'
+    http-response deny if { res.fhdr_cnt(Location) gt 1 }
+    http-response deny if { res.fhdr_cnt(Location) gt 0 } !app_location
+    http-response del-header Refresh
+    http-response del-header Content-Location
+    http-response del-header X-ApplyWeek-Origin
+@S4_SELECT@
+    default_backend original
+
+backend original
+    http-request set-header Host sample.test
+    option httpchk
+    http-check send meth GET uri /login.php ver HTTP/1.1 hdr Host sample.test
+    http-check expect status 200
+    server s1 100.86.240.7:443 ssl sni str(sample.test) verify required verifyhost sample.test ca-file /etc/applyweek-gateway/primary.crt check check-sni sample.test inter 5s fall 1 rise 2
+@S4_ORIGIN@

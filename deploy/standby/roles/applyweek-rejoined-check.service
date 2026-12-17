@@ -1,0 +1,18 @@
+[Unit]
+Description=Check Server 2 fence and reverse stream from Server 3
+After=applyweek-hsb.service
+ConditionPathExists=/var/lib/applyweek-handoff/rejoin.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /etc/applyweek-handoff/handoff.py monitor
+TimeoutStartSec=90
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/run/lock /var/backups/applyweek
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+LimitCORE=0

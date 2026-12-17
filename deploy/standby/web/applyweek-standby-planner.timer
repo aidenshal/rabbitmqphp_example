@@ -1,0 +1,9 @@
+[Unit]
+Description=Check the standby application path every two minutes
+ConditionHost=it490server4
+[Timer]
+OnActiveSec=2min
+OnUnitInactiveSec=2min
+AccuracySec=5s
+[Install]
+WantedBy=timers.target

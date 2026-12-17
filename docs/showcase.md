@@ -48,9 +48,9 @@ cd ~/git/applyweek-collector-fix
 This is a dated observation. Verify the release before recording. A successful rehearsal only establishes the behavior of the temporary test system.
 
 - Dev, QA and Production used the same 1.0.12 web archive. The three collectors each reported 20 saved or updated postings. The owner checked Jobs, My plan and logout through the HTTPS gateway.
-- D09 uses three environments on four shared hosts. D10 runs two Apache origins on Server 1. D11 runs a read-only MySQL copy on Server 2. Both database processes share the same host. Broker takeover and database writer changes were tested with temporary services. Production still depends on one gateway and one RabbitMQ host. The spare passed a restart and a five-table comparison. Its checkpoint advanced from 2244408 to 2245785 after a login and logout. The position is an overall change marker and identifies no individual.
+- D09 uses three environments on four shared hosts. D10 runs two Apache origins on Server 1. D11 copies changes from Server 2 to Server 3. The dedicated source excludes Dev and QA. The new receiver passed a five-table comparison and advanced after login and logout. The site still depends on one gateway and one broker. No live takeover was performed.
 - D12 recognized 5 of 5 Dev, 5 of 5 QA and 9 of 16 Production password formats. Seven older Production records still need private review. Their credentials and sessions were left unchanged by the audit. An unknown format alone cannot establish plaintext storage.
-- The four firewalls reported active with default-deny incoming policy and MySQL reject rules. Servers 1–3 had broad SSH allowances in UFW. Servers 1 and 2 ran about 31 minutes slow during the follow-up. Use event IDs when following logs across hosts.
+- All four firewalls reported active. The earlier local MySQL reject rules cover ports 3306 and 33060. Explain the separate Server 3 replication exception on port 3312. Both virtual machine clocks were corrected and checked again before the move.
 
 ### Preflight
 
@@ -74,7 +74,7 @@ hostname -s
 python3 -IB deploy/hosts/role_check.py
 ```
 
-Run once per machine from its reviewed checkout. Read each line and point to the most recent successful job. On Server 2 look for the Production replica. On Server 3 show the three writers. The other three machines should each report three local log copies.
+Use the Mac preflight for the updated Server 2 and Server 3 checks while their website checkouts remain on the older release. Point to the Production primary on Server 2 and the receiver plus three log writers on Server 3. Servers 1, 2 and 4 each keep three log mirrors.
 
 **Server 2 · Worker**
 
@@ -171,13 +171,9 @@ curl -q --noproxy '*' --cacert /etc/applyweek/site.crt -fsS https://100.86.240.7
 
 Explain that the command order is Dev, QA, Production. The same version can serve different data. Version numbers alone cannot prove separation.
 
-**Server 2 · Separate database targets**
+**Mac · Server 2 results**
 
-```bash
-php tools/planner_access.php dev
-php tools/planner_access.php qa
-php tools/planner_access.php prod
-```
+Use the Mac preflight output. Show the three planner permission checks, the Production socket and the database identities. The older release checkout predates the socket change.
 
 **Server 3 · Separate RabbitMQ namespaces**
 
@@ -243,57 +239,39 @@ A backup process can answer the next request. A request already in progress can 
 - [`ha/web-routing.conf`](../ha/web-routing.conf) — `RewriteMap` reads the current role.
 - [`tests/broker_pair_lab.py`](../tests/broker_pair_lab.py) — `Router.choose()` and `exercise()`.
 
-## D11 · Database replication between the Production primary and hot standby
+## D11 · Continuous Production database replication
 
 ### Show on screen
 
-**Server 2 · Live Production copy**
+In Mac Terminal, run the read-only comparison with sudo prompts off camera.
 
 ```bash
-systemctl is-active mysql applyweek-hsb applyweek-hsb-check.timer
-python3 -IB deploy/hosts/role_check.py
-journalctl -b -u applyweek-hsb-check.service -n 20 --no-pager -o cat | grep '^PASS ' | tail -2
+cd ~/git_codex/ApplyWeek
+bash deploy/operate.sh replica-check
 ```
 
-Show the replica result and the checkpoint. I/O receives events and SQL applies them. The second instance has no Dev or QA schema. The primary has a shared binary log, so its local relay can temporarily contain events from other environments before filtering. Both databases stay on Server 2.
+Read the primary file and position. Show the receiver ID, TLS, read-only status and applied position. Log into the Production website, open Jobs and My plan, log out, then revisit My plan to show the login redirect. Repeat the comparison. The position should advance. The receiver must reach the requested checkpoint.
 
-**Server 2 · Optional read-only comparison**
+On Server 3 show recent checks without displaying records.
 
 ```bash
-sudo /usr/bin/python3 -IB /etc/applyweek-hsb/production_copy.py --compare
+systemctl is-active applyweek-receiver.service applyweek-receiver-check.timer
+journalctl -b -u applyweek-receiver-check.service -n 24 --no-pager -o cat | grep '"read_only"' | tail -3
 ```
-
-Enter the sudo password off camera. Confirm the five tables match, both threads are running and the copy has caught up. The comparison prints no account values. Use a quiet moment for this check.
-
-**Server 2 · Isolated MySQL lab**
-
-```bash
-python3 -IB tests/production_copy_lab.py --run
-python3 -B ha/replica_lab.py --run
-```
-
-Run one at a time as a regular account. The first test checks separate schemas, write rejection and catch-up after a restart. The second starts two private MySQL 8.4 instances and demonstrates takeover. The `login` schema represents Production inside the lab. No live database changes roles.
-
-1. Show `signup-and-save` on A. Alex saves job 101. The exercise checks that the simulated Production rows copy to B and the Dev and QA examples stay local.
-2. Show `resume-and-apply` on B. The previous writer is read-only before B accepts updates. Alex’s existing session still works and Sam’s list stays private.
-3. Show `check-history-and-logout` and the read-only rejoin result. The test stops B, checks the last confirmed transaction, lets A take over and verifies the returning partner has the logout and updated decisions. Wait for cleanup.
 
 ### Say
 
-“On Server 2 the primary writes a change log. The read-only copy receives that log and applies the Production tables. The health check waits for it to reach a known position. Next I use practice data to show a writer switch. The test checks that the old writer has stopped accepting changes and that the copy has caught up. Alex keeps the saved job through the switch.”
+“Production has its own MySQL process on Server 2. When I sign in and out, the app creates and revokes a session. Server 2 records the changes in its binary log. Server 3 receives that log over TLS and applies it to its own read-only copy. I compare positions to verify that Server 3 caught up. Dev and QA use another process, so their changes stay out of this stream.”
 
 ### In plain English
 
-The primary writes and the spare follows. Both copies would go offline if Server 2 lost power.
+Server 2 saves changes. Server 3 keeps up with a second copy. The position shows whether it has caught up. The website still needs a working writer.
 
 ### Code to point to
 
-- [`ha/production_copy.py`](../ha/production_copy.py) — The seed_spare and verify functions set up copying and check the source, filters, checkpoint and table data.
-- [`deploy/db/standby.conf`](../deploy/db/standby.conf) — Selects the login schema, restricts writes and disables TCP listeners on the copy.
-- [`tests/production_copy_lab.py`](../tests/production_copy_lab.py) — Shows how the receiver handles separate schemas, restart and later writes.
-- [`ha/replica_lab.py`](../ha/replica_lab.py) — `Node.follow()`, `switch_writer()`, `verify()` and `LabWatchdog.poll()`.
-- [`ha/replica_student.php`](../ha/replica_student.php) — `decide()` and the student workflow.
-- [`docs/standby.md`](standby.md) — additional requirements before an independent host switch.
+- [primary.py](../deploy/continuous/primary.py) creates a dedicated source and captures a matching starting point for the copy.
+- [receiver.py](../deploy/continuous/receiver.py) checks the encrypted import and verifies the running receiver.
+- [operate.sh](../deploy/operate.sh) compares the positions from both machines. See the [operator guide](production-replica.md) for recovery after a reboot.
 
 ## D12 · Hashed passwords in the database
 
@@ -303,7 +281,7 @@ The primary writes and the spare follows. Both copies would go offline if Server
 
 ```bash
 grep -nE 'password_hash\(|password_verify\(|PASSWORD_DEFAULT' login.php.inc
-php tools/password_audit.php ~/git/applyweek-integration/config/private/database.ini
+# Show the count-only Server 2 password audit in the Mac preflight output.
 ```
 
 Point to the creation and comparison calls. Show only the aggregate results. `recognized` means PHP identified the format. `review` indicates an unknown format. `missing` counts empty values. The locked count tracks disabled records. Add recognized, review, missing and locked to get the total. Keep raw account records, hashes and database settings private.
@@ -481,11 +459,11 @@ I check both ends. The server is running and another computer can use the pages.
 ```bash
 hostname -s
 systemctl is-active mysql applyweek-backend
-ss -ltn '( sport = :3306 or sport = :33060 )'
-php tools/planner_access.php prod
+ss -ltn '( sport = :3306 or sport = :33060 or sport = :3312 )'
+systemctl show applyweek-hsb.service -p IPAddressAllow -p IPAddressDeny
 ```
 
-Read the **Local Address** column. For local-only TCP listeners expect `127.0.0.1` or `[::1]`. A disabled extra port may have no row. A wildcard in the peer column is a different field. If the local listener is a wildcard or another interface, pause before claiming local-only access. Show the two planner tables as ready.
+Read the **Local Address** column. The shared MySQL instance serves Dev and QA through loopback. The Production worker uses a local Unix socket. Explain the single replication exception on port 3312 and point out that systemd grants access to the Server 3 address only. Show the Production planner permissions from the Mac preflight.
 
 **Server 2 · Firewall rule evidence**
 
@@ -497,7 +475,7 @@ Point to inbound rejection on the MySQL ports. Compare this with the local addre
 
 ### Say
 
-“The application worker and MySQL run together on Server 2. I’m reading the local address here because that tells me where the database accepts connections. The worker checks its permissions through a local connection. The other application machines send requests through RabbitMQ, so they don’t need a direct MySQL connection.”
+“The worker connects to MySQL locally. The website and the collector ask it for data through RabbitMQ. The only remote database connection is the restricted, encrypted replication connection from Server 3 to the dedicated Production source. The replica has no incoming database port.”
 
 ### In plain English
 

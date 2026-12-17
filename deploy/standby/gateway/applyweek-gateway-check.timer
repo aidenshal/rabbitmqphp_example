@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh the standby route's readiness only while explicitly authorized
+ConditionHost=it490server4
+
+[Timer]
+OnBootSec=10s
+OnUnitInactiveSec=12s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

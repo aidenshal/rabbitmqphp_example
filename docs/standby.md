@@ -14,7 +14,7 @@ The [installed web pair](web-pair.md) uses a dedicated monitor account. The inst
 
 ## Live database copy
 
-Server 2 runs the primary and a private read-only receiver with a separate service identity. [Verify the running copy](production-replica.md) before moving to the next exercise. The copy applies the Production tables only. The shared change stream may also contain Dev and QA events until they are filtered. The owner requires account data to remain on Server 2. No independent database host or automatic writer promotion is enabled.
+Server 2 now has a dedicated Production MySQL process. Server 3 runs [the read-only receiver](production-replica.md) on a separate laptop. The original locked snapshot is independent. Automatic promotion is disabled. No live host takeover was tested.
 
 ## Database roles in the isolated exercise
 
@@ -29,10 +29,10 @@ In simple terms, a copy is useful only if the student can continue where they le
 
 ## Before a real host switch
 
-The four existing machines already have frontend, backend, broker and data collection roles. This project has no provisioned independent Production backup pair. Both lab processes on one host disappear if that host fails. Do not describe these tests as a Production failover. An extra process or two VMs sharing a laptop still share physical risks.
+Server 3 has an independent copy of the database. The complete site still depends on the Mac hosting Servers 1 and 2 and on the single RabbitMQ host. The exercises above use isolated processes. A real switch would need the following work.
 
 - Decide where the backup services will run without weakening the DMZ or putting the primary and all backups in one failure domain. Obtain approval for the topology.
-- Separate the Production MySQL instance from the Dev and QA databases before using instance-wide read-only controls. Applying the lab fence to today's shared Server 2 instance would also stop Dev and QA writes.
-- Take a private, consistent Production backup and verify a restore. Seed a partner with a unique server ID and UUID. Use restricted encrypted replication connections between those two DB endpoints only. Application SQL stays local to each worker. Verify current GTIDs, both replication threads, transaction filters and marker isolation before a switch. Check DDL separately. See [MySQL replication filtering](https://dev.mysql.com/doc/refman/8.4/en/replication-rules.html).
+- Verify the current Production roles, disk space and recent recovery backups. Leave Dev and QA on their existing instance.
+- Check the current binary log file and position, source UUID, filters and both replication threads. Confirm that the receiving side has applied all required transactions and that a worker can use it safely. Review changes to the schema separately.
 - Provision a reachable backup broker with equivalent vhosts, permissions, exchanges and queues. Prevent old consumers or delayed clients from writing to a superseded database. A timeout alone is insufficient proof that the previous writer has stopped. Independent fencing and confirmation that acknowledged data has arrived are required before unattended writer changes. If either check fails, leave the standby read-only.
 - Rehearse the same URL, fresh login, an existing session, saving a job, logout, and the old partner returning as a standby. Preserve timing and logs. Keep collector writes paused until only one confirmed writer handles messages.

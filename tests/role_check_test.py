@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 path = Path(__file__).resolve().parents[1] / "deploy/hosts/role_check.py"
 spec = spec_from_file_location("role_check", path)
@@ -17,6 +17,7 @@ spec.loader.exec_module(audit)
 NOW = 1700000000
 MIRROR = "applyweek-mirror@qa"
 PUBLISHER = "applyweek-snapshots"
+RECEIVER = "applyweek-receiver-check"
 
 
 def row(base, message, age=5, run="a"):
@@ -116,6 +117,60 @@ class RoleCheckTest(unittest.TestCase):
             self.entries = [row(base, first), row(base, "FAIL checkpoint not reached")]
             with self.assertRaises(ValueError):
                 audit.replica()
+
+    def test_receiver_requires_recent_native_health_record(self):
+        daemon = {"ExecStart": "{ argv[]=/opt/applyweek-receiver/sbin/mysqld --defaults-file=/etc/applyweek-receiver/receiver.cnf ; }"}
+        checker = {"ExecStart": "{ argv[]=/usr/bin/python3 -IB /etc/applyweek-receiver/receiver.py status ; }"}
+        health = dict(ok=True, read_only=True, tls=True, schema="login", server_id=49003,
+                      source_id=49002, file="prod-bin.000008", pos=162, lag=0)
+        def unit(name, *args, **options):
+            return checker if name == RECEIVER else daemon
+        with patch.object(audit, "service", side_effect=unit):
+            self.entries = [row(RECEIVER, json.dumps(health))]
+            self.assertIn("prod-bin.000008 at 162", audit.receiver())
+            for bad in [dict(ok=False), dict(read_only=False), dict(tls=False), dict(schema="applyweek_qa"),
+                        dict(server_id=49002), dict(source_id=1), dict(pos=0), dict(file="SECRET"),
+                        dict(lag=None), dict(lag=True)]:
+                self.entries = [row(RECEIVER, json.dumps({**health, **bad}))]
+                with self.assertRaises(ValueError):
+                    audit.receiver()
+            self.entries = [row(RECEIVER, json.dumps(health), age=audit.MAX_AGE)]
+            with self.assertRaises(ValueError):
+                audit.receiver()
+
+    def test_receiver_is_pending_between_preparation_and_verified_import(self):
+        with TemporaryDirectory() as folder, patch.object(audit, "RECEIVER", Path(folder)), \
+             patch.object(audit.socket, "gethostname", return_value="it490server3"), \
+             patch.object(audit.os, "geteuid", return_value=1000), patch.object(audit.sys, "argv", ["role_check.py"]), \
+             patch.object(audit, "check", return_value=True) as checker, redirect_stdout(StringIO()) as output:
+            self.assertEqual(audit.main(), 0)
+            (Path(folder) / "public.hex").touch()
+            self.assertEqual(audit.main(), 1)
+            self.assertIn("PENDING Production replica", output.getvalue())
+            (Path(folder) / "initialized").touch()
+            self.assertEqual(audit.main(), 0)
+            checker.assert_any_call("Production replica", audit.receiver)
+
+    def test_primary_requires_old_timer_off_and_local_identity(self):
+        marker = Mock()
+        marker.is_symlink.return_value = False
+        marker.stat.return_value.st_uid = 0
+        daemon = {"ExecStart": "{ argv[]=/usr/sbin/mysqld --defaults-file=/etc/applyweek-hsb/standby.conf ; }"}
+        old = {"ActiveState": "inactive", "UnitFileState": "disabled"}
+        with patch.object(audit, "PRIMARY_READY", marker), patch.object(audit, "service", return_value=daemon), \
+             patch.object(audit, "unit", return_value=old) as unit, \
+             patch.object(audit, "read", return_value="ok") as reads:
+            self.assertIn("primary 49002", audit.primary())
+            self.assertEqual(reads.call_args.args[0], "/usr/bin/php")
+            self.assertTrue(reads.call_args.args[-1].endswith("/git/applyweek-integration/config/private/database.ini"))
+            for change in [{"ActiveState": "active"}, {"UnitFileState": "enabled"}]:
+                unit.return_value = dict(old, **change)
+                with self.assertRaises(ValueError):
+                    audit.primary()
+            unit.return_value = old
+            reads.return_value = "wrong instance"
+            with self.assertRaises(ValueError):
+                audit.primary()
 
     def test_no_stale_or_wrong_collector_results(self):
         base = "applyweek-collector@dev"

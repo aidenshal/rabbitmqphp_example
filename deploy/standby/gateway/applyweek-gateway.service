@@ -1,0 +1,26 @@
+[Unit]
+Description=ApplyWeek local HTTPS endpoint for the shared Tailscale service
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+LoadCredential=service.pem:/etc/applyweek-gateway/service.pem
+ExecStartPre=/opt/applyweek-gateway/usr/sbin/haproxy -c -f /etc/applyweek-gateway/haproxy.cfg
+ExecStart=/opt/applyweek-gateway/usr/sbin/haproxy -db -f /etc/applyweek-gateway/haproxy.cfg
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32 100.86.240.7/32
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

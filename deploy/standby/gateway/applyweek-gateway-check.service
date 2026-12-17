@@ -1,0 +1,15 @@
+[Unit]
+Description=Check locally authorized ApplyWeek standby web and planner readiness
+ConditionHost=it490server4
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /etc/applyweek-gateway/health.py check
+TimeoutStartSec=42
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+LimitCORE=0

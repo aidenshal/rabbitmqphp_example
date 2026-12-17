@@ -12,6 +12,8 @@ import time
 VHOST = {"dev": "applyweek_dev", "qa": "applyweek_qa", "prod": "testhost"}
 HOME = Path("/home/aiden_shal")
 LOGGING = Path("/opt/applyweek/logging")
+PRIMARY_READY = Path("/var/lib/applyweek-primary-ready")
+RECEIVER = Path("/var/lib/applyweek-receiver")
 MAX_AGE = 180
 DAY_LIMIT = 26 * 3600  # Allow for the longer day when daylight saving time ends.
 
@@ -44,6 +46,13 @@ def service(base, account, scheduled=False):
         require(timer["UnitFileState"] == "enabled" and timer["ActiveState"] == "active")
         require(timer["Triggers"].split() == [name])
     state = unit(name)
+    if scheduled:
+        # Wait briefly for a oneshot already running at the instant of this audit.
+        for _ in range(10):
+            if state["ActiveState"] not in ("activating", "deactivating"):
+                break
+            time.sleep(0.25)
+            state = unit(name)
     require(state["User"] == account and state["Result"] == "success")
     if scheduled:
         # A oneshot is normally inactive after it finishes. Don't pass an unfinished run.
@@ -170,6 +179,52 @@ def replica():
     return f"one read-only receiver, login schema, local socket, TLS and checkpoint verified {age}s ago"
 
 
+def primary():
+    """The former local receiver now serves Production through its own Unix socket."""
+    require(PRIMARY_READY.is_file() and not PRIMARY_READY.is_symlink() and PRIMARY_READY.stat().st_uid == 0)
+    state = service("applyweek-hsb", "applyweek-hsb")
+    command(state, "/usr/sbin/mysqld --defaults-file=/etc/applyweek-hsb/standby.conf")
+    # Filtering list-unit-files for enabled timers returns exit 1 when none match.
+    old = unit("applyweek-hsb-check.timer")
+    require(old["ActiveState"] == "inactive" and old["UnitFileState"] == "disabled")
+
+    # Never use a root credential or fall back to the shared Dev/QA instance.
+    ini = HOME / "git/applyweek-integration/config/private/database.ini"
+    code = '''
+    $c = @parse_ini_file($argv[1], false, INI_SCANNER_RAW);
+    $socket = '/run/applyweek-hsb/mysql.sock';
+    if (($c['database'] ?? '') !== 'login' || ($c['socket'] ?? '') !== $socket
+        || empty($c['user']) || $c['user'] === 'root' || empty($c['password'])) exit(1);
+    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+    $db = new mysqli('localhost', $c['user'], $c['password'], 'login', 0, $socket);
+    $row = $db->query('SELECT @@server_id, @@log_bin, @@read_only, DATABASE(), CURRENT_USER()')->fetch_row();
+    if ($row !== ['49002', '1', '0', 'login', $c['user'].'@localhost']) exit(1);
+    echo 'ok';
+    '''
+    require(read("/usr/bin/php", "-d", "display_errors=0", "-d", "log_errors=0",
+                 "-r", code, str(ini)) == "ok")
+    return "login schema, local application socket, writable primary 49002, binary log enabled"
+
+
+def receiver():
+    """Only accept evidence from the current boot and the expected native MySQL pair."""
+    daemon = service("applyweek-receiver", "applyweek-receiver")
+    command(daemon, "/opt/applyweek-receiver/sbin/mysqld --defaults-file=/etc/applyweek-receiver/receiver.cnf")
+    base = "applyweek-receiver-check"
+    state = service(base, "", scheduled=True)
+    command(state, "/usr/bin/python3 -IB /etc/applyweek-receiver/receiver.py status")
+    messages, age = recent(base)
+    require(len(messages) == 1)
+    result = json.loads(messages[0])
+    require(result["ok"] is True and result["read_only"] is True and result["tls"] is True)
+    require(result["schema"] == "login" and result["source_id"] == 49002 and result["server_id"] == 49003)
+    require(re.fullmatch(r"prod-bin\.[0-9]{6,}", result["file"]))
+    require(type(result["pos"]) is int and result["pos"] >= 4)
+    require(type(result["lag"]) is int and result["lag"] >= 0)
+    return (f"login only, read-only, TLS, 49002 to 49003, {result['file']} at {result['pos']}, "
+            f"reported lag {result['lag']}s, checked {age}s ago")
+
+
 def mirror(env):
     base = "applyweek-mirror@" + env
     state = service(base, "applyweek-logs", scheduled=True)
@@ -233,9 +288,17 @@ def main():
     print("ApplyWeek", host, "— D07, D09, D11 and D13")
     results = [check(f"{env} {role.__name__}", role, env) for env in VHOST]
     if role == worker:
-        results.append(check("Production replica", replica))
+        if PRIMARY_READY.exists():
+            results.append(check("Production primary", primary))
+        else:
+            results.append(check("Production replica", replica))
     if role == writer:
         results.append(check("snapshot publisher", publisher))
+        if (RECEIVER / "initialized").is_file():
+            results.append(check("Production replica", receiver))
+        elif (RECEIVER / "public.hex").is_file():
+            print("PENDING Production replica — recipient prepared, waiting for verified import")
+            results.append(False)
     else:
         results.extend(check(f"{env} mirror", mirror, env) for env in VHOST)
     return 0 if all(results) else 1

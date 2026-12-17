@@ -13,13 +13,13 @@ open ../ApplyWeek-Release.html
 
 This reads services and release records, checks each public site and refreshes the private dashboard. The browser visit still needs a personal account. The command never submits credentials to the website or triggers an import. Compare host clocks before comparing log times. A clock warning is independent of the deployment result.
 
-## Production copy on Server 2
+## Production replication between Servers 2 and 3
 
-The read-only copy is installed. Run `bash deploy/operate.sh replica-check` on the Mac for an administrator comparison or `python3 -IB deploy/hosts/role_check.py` on Server 2 for the latest timed result. See the [receiver guide](production-replica.md). The replica is a separate service with its own files. Writer changes are reserved for the isolated lab. Review changes to the five-table schema and check the receiver before and after future migrations.
+Use `bash deploy/operate.sh replica-check` on the Mac for the cross-server checkpoint. The [receiver guide](production-replica.md) covers manual unlock after a Server 3 reboot, TLS, monitoring, maintenance and recovery. Keep Server 3 read-only.
 
 ## Review and source control
 
-The review branch is `review/applyweek`. The Mac checkout is `~/git_codex/ApplyWeek`. Servers 1, 2 and 3 have `~/git/applyweek-rollout`. Server 4 has `~/git/applyweek-collector-fix`. Inside any of them, use `git show --stat 372bee9` or omit --stat to see the code. The first 19 commits end at 61a45f2. To read just the newer changes run `git log --reverse --oneline 61a45f2..HEAD`.
+Review the replication work on `feature/production-replica-s3` in the Mac checkout or Server 4's `~/git/applyweek-integration`. The deployed website still uses the pinned `review/applyweek` release checkouts. The Mac verification command supplies the updated database checks to Servers 2 and 3 without editing their Git trees. Before another Production deployment, synchronize the reviewed rollout trees and the Mac release reference with the socket-aware installer. Older pinned releases must never run database maintenance against the retired copy. The Mac checkout is `~/git_codex/ApplyWeek`. Servers 1, 2 and 3 have `~/git/applyweek-rollout`. Server 4 has `~/git/applyweek-collector-fix`. Inside any of them, use `git show --stat 372bee9` or omit --stat to see the code. The first 19 commits end at 61a45f2. To read just the newer changes run `git log --reverse --oneline 61a45f2..HEAD`.
 
 The operator checks that the server checkout is clean and matches the Mac branch before each command. Existing integration folders and the user’s old working directories stay separate. Server 4 now runs each installed collector from its own directory under /opt/applyweek. The original configuration remains outside version control.
 
@@ -62,7 +62,7 @@ The first candidate is **1.0.12**, from 372bee9. It is already built and staged.
 5. **Test QA.** Run `bash deploy/operate.sh qa`. It requires the same package that passed Dev. It migrates QA, switches its worker, imports data and uses the systemd watcher to install the candidate. A failed account check queues the last good QA package. An installer failure leaves the old site up. Confirm the two-account workflow and manual checks on port 8083. Check the new duplicate registration ID on all four hosts.
 6. **Record human acceptance.** Only after reviewing the QA site and evidence, run `bash deploy/operate.sh approve`. Confirm the QA digest in the report. Approval is a decision separate from uploading code.
 7. **Promote after sign-off.** Schedule the Production change. Verify the database backup plan, the previous site, the HTTPS URL and the live QA approval. Then run `bash deploy/operate.sh production`. It migrates Production, switches the worker and existing collector service, and promotes the byte-identical archive. Production HTTP checks use the public certificate without creating accounts. A failed web check requests rollback. Test login, populated jobs, saving a job and logout using a designated account. Database rows are preserved on website rollback.
-8. **Optional second web process.** After a successful direct HTTPS login, run `bash deploy/operate.sh standby` once. [Two private Apache origins](web-pair.md) can cover an individual process failure. They share the same host, gateway and storage. The database and broker still lack independent Production redundancy.
+8. **Optional second web process.** After a successful direct HTTPS login, run `bash deploy/operate.sh standby` once. [Two private Apache origins](web-pair.md) can cover an individual process failure. They share the same host, gateway and storage. The database has a separate read-only receiver. The broker and application still need coordinated recovery for a host outage.
 
 For a new version after 1.0.12 build it once on Server 1 with `bash deploy/hosts/web.sh build 1.0.13`. Pass the same version as the second argument to each Mac release command. Never overwrite a published archive.
 
