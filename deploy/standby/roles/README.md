@@ -1,8 +1,24 @@
 # Supervised Production database handoff
 
-**Offline preparation only. No handoff has been run.** [handoff.py](handoff.py) covers a planned move from Server 2 to Server 3 with both machines present. There is no installer, automatic election hook or automatic promotion. The application on Server 2 keeps its current role while these files are in the repository.
+**Offline preparation only. No handoff has been run.** [handoff.py](handoff.py) covers a planned move from Server 2 to Server 3 with both machines present. The staging installer places inactive files only. No automatic promotion is enabled. The application on Server 2 keeps its current role while these files are in the repository.
 
 A vote says which worker should run. A fence stops the old worker and database from accepting changes. We need both. In particular, a missing heartbeat could just mean a broken network. If Server 2 is unreachable, this procedure stops. It cannot prove from a timeout that the old writer has stopped or that its last committed row arrived.
+
+## Safe preparation before the window
+
+The only offline check is `python3 -IB deploy/standby/roles/test_stage.py`. It reads the source and compares file hashes and systemd paths without importing deployment code.
+
+[stage.py](stage.py) targets Server 2 and Server 3 only. In a reviewed checkout, its `check` action checks local inputs and expected services. The separate `install` action places the files, verifies systemd definitions and reloads the unit list. Existing files must match exactly. Neither action copies secrets, changes MySQL, issues a permit or starts a service. Perform any approved staging **before** generating a handoff identity or enrolling the Server 3 worker.
+
+```bash
+sudo /usr/bin/python3 -IB deploy/standby/roles/stage.py check
+sudo /usr/bin/python3 -IB deploy/standby/roles/stage.py install
+```
+
+* Both machines receive `/etc/applyweek-handoff/handoff.py`. Server 2 also receives the inactive reverse monitor and timer. Its [existing installer](../worker/install.py) must already have installed the broker observer, dormant serving unit and current [serving proof](../worker/README.md). The current website and worker continue using their original queue.
+* Server 3 receives [its own static serving unit](applyweek-quorum-worker.service). The installer reuses the reviewed PHP files from `/opt/applyweek-standby-worker` in a separate `/opt/applyweek-quorum-worker` directory. The serving unit can access the receiver socket through its supplementary group. The read-only probe continues independently. There is no startup target for the serving unit.
+* The Server 3 unit expects two private files under `/var/lib/applyweek-receiver/vault/standby`. The [database setup](../database/README.md) created `writer.ini` for its locked local account. The separate broker enrollment file `worker.json` is intentionally **absent** until specifically authorized. Its source would be Server 2's root-only `/etc/applyweek-quorum-worker/worker.json`. Transfer only that file over a separately approved authenticated channel into the encrypted vault as root, mode 0600. Never copy Server 2's database credentials. Do not reuse the original enrollment folders, publish credentials or include them in a bundle.
+* Before `ready` can sign, the installed Server 3 unit must be loaded, static, unchanged and inactive. The code checks both credentials and the private socket. Server 2 checks its own installed units and compares a fresh, run-specific HMAC of the worker enrollment with the signed proof from Server 3 before stopping any worker. This proves matching credentials. It does not test an authenticated broker connection or issue an authorization.
 
 ## Review before scheduling downtime
 
@@ -34,7 +50,7 @@ A supervisor must prepare the following private metadata on each server during a
 
 For grant changes the administrative session briefly lowers `super_read_only` with ordinary `read_only` still on and session binary logging off. It changes dedicated MySQL service accounts only. No SQL updates any user, password, job or session in the application tables. For details see the [MySQL read-only rules](https://dev.mysql.com/doc/refman/8.4/en/server-system-variables.html#sysvar_super_read_only).
 
-After `release`, independently inspect both database roles, run `monitor` on Server 2, verify Server 2's old permits have expired, and confirm the new broker, credentials and lease renewal are ready. A separate supervised activation must lift **only** Server 3's quorum worker guard at `/etc/systemd/system/applyweek-quorum-worker.service.d/90-fenced.conf`, reload systemd and start the authorized worker. Keep every Server 2 guard in place. Verify a planned write reaches Server 2 before admitting traffic. This activation and user test are outside this kit.
+After `release`, independently inspect both database roles, run `monitor` on Server 2, verify Server 2's old permits have expired, and confirm the new broker, credentials and lease renewal are ready. The separate supervisor must explicitly authorize the worker at `/etc/applyweek-quorum-worker/authorized` on Server 3. A supervised activation must lift **only** Server 3's quorum worker guard at `/etc/systemd/system/applyweek-quorum-worker.service.d/90-fenced.conf`, reload systemd and start the authorized worker. Keep every Server 2 guard in place. Verify a planned write reaches Server 2 before admitting traffic. This activation and user test are outside this kit.
 
 ## When something stops
 

@@ -2,6 +2,7 @@
 import contextlib
 import fcntl
 import hashlib
+import hmac
 import ipaddress
 import json
 import os
@@ -39,6 +40,9 @@ WORKER='applyweek-standby-worker.service'
 LIVE='applyweek-quorum-worker.service'
 OBSERVE='applyweek-quorum-observe.service'
 PERMIT=Path('/run/applyweek-ha/permit.json')
+AUTHORIZED=Path('/etc/applyweek-quorum-worker/authorized')
+CODE=Path('/opt/applyweek-quorum-worker')
+VAULT=Path('/var/lib/applyweek-receiver/vault')
 SCRIPT=Path('/etc/applyweek-handoff/handoff.py')
 STATE=Path('/var/lib/applyweek-handoff')
 TICKET=Path('/run/applyweek-handoff.json')
@@ -50,6 +54,25 @@ PINNED={
     'production_copy.py':'359abf9a5db21a77b3be49b0acd71d6fcf6356a57278e2f4bdce67151a85fc8b',
     'primary.py':'616803d46247c3315823e2255600cf3ec5fbd2ab6edf5bf7e0cf6ab6a76a7ed9',
     'receiver.py':'7b39f9bb63a5c44afb0f35e4d1f841fa11917b5a11d95053d6c22007f349c578',
+}
+PHP_FILES={
+    'get_host_info.inc':'d538079c977ca06911b9c302ef4b2d1aa2f77cc376b92e0770b401296cafe602',
+    'path.inc':'96887d26a81f849f05cdabd41fc82ab2b864c2919bfcbfd562b40332e01c44b2',
+    'rabbitMQLib.inc':'74269f3c5fe8f5225687aacdf09b44e8978a2b31adf8eeb50f67ba5fbe9f1add',
+    'login.php.inc':'7e23c0e5ee0b347d691b0b2ad6b517df772752ef3acb3862d6be4ff360bd2da0',
+    'planner.php.inc':'5b7381c3ecd3569ee67464a34388d5860dbab8e6538932ec98f5c5983cbb0cd4',
+    'testRabbitMQServer.php':'3453ee55c0388e18d92f819d54e2b1a0fd36d3fe289a0b0192de07470a4e442e',
+    'logging/events.php':'b8974ef5f8ba11f3f2fb93f2931c2a0eba2c27fa14fc6f2f5d1c6f703734e955',
+    'live_worker.php':'987a985c47a568362b4e7f42793d7986ba1f0962875ef848838c900ab7011893',
+}
+DEFINITIONS={
+    S2:{
+        LIVE:'69ad27deb94c03a3aaba9f0f3b7ead576bb95edecb099efe7c39f55c4cae4853',
+        OBSERVE:'c9ddfbb1ff0ca8fd0a489f2171add47ef78143a6eda403229916c4b81cb9d609',
+        'applyweek-rejoined-check.service':'0bec1d071f5c8353ea1d2dec843661f2779729334eddbc8f662111add0be349d',
+        'applyweek-rejoined-check.timer':'7eb96d3008514544398710195fd7b5a716d851c85ce5c4a272b4970bba7391ee',
+    },
+    S3:{LIVE:'72ed000a53a9b52dd62f7528b9255868ae31a7fb94adb45d1e924db1feca42b5'},
 }
 
 
@@ -261,20 +284,67 @@ class Endpoint:
         self.locked()
 
 
+def reviewed(path,digest):
+    info=path.lstat()
+    check(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1 and
+          stat.S_IMODE(info.st_mode)==0o644 and path.resolve()==path and sha(path.read_bytes())==digest,
+          'Review installed '+path.name)
+
+
+def staged(number):
+    check(not any(os.path.lexists(p) for p in (AUTHORIZED,PERMIT,STATE/'release.json')),
+          'Review existing worker authorization')
+    for name,digest in PHP_FILES.items():
+        reviewed(CODE/name,digest)
+    # Inactive alone is insufficient. A unit that does not exist may also look inactive.
+    for name,digest in DEFINITIONS[number].items():
+        path=UNIT_DIR/name
+        reviewed(path,digest)
+        properties='LoadState,UnitFileState,NeedDaemonReload,FragmentPath,DropInPaths'
+        values=ctl('show',name,'--all','--property='+properties)
+        props=dict(line.split('=',1) for line in values.splitlines() if '=' in line)
+        check(props.get('LoadState')=='loaded' and props.get('NeedDaemonReload')=='no' and
+              props.get('FragmentPath')==str(path) and props.get('DropInPaths')=='',
+              'Check loaded unit '+name)
+        if name!=OBSERVE:
+            inactive(name)
+            expected='disabled' if name.endswith('.timer') else 'static'
+            check(props.get('UnitFileState')==expected,'Require dormant '+name)
+
+
+def enrollment(number,run):
+    # A matching run-specific proof prevents fencing S2 with missing or unrelated broker keys.
+    folder=VAULT/'standby' if number==S3 else AUTHORIZED.parent
+    info=folder.lstat()
+    check(stat.S_ISDIR(info.st_mode) and info.st_uid==0 and stat.S_IMODE(info.st_mode)==0o700
+          and folder.resolve()==folder,'Check local worker credential directory')
+    record=json.loads(private(folder/'worker.json'))
+    check(set(record)=={'worker_key','user','password'} and record['user']=='aw_worker' and
+          re.fullmatch('[a-f0-9]{128}',record['worker_key']) and re.fullmatch('[a-f0-9]{64}',record['password']),
+          'Review worker enrollment')
+    pair=bytes.fromhex(record['worker_key'])
+    check(public(x25519.X25519PrivateKey.from_private_bytes(pair[:32]))==pair[32:].hex(),
+          'Worker key mismatch')
+    return hmac.digest(bytes.fromhex(record['password']),b'ApplyWeek worker v1'+bytes.fromhex(run)+pair,'sha256').hex()
+
+
 def ready(db,ticket,prior):
     db.locked()
-    inactive(LIVE)
+    staged(S3)
+    restricted(db)
+    proof=enrollment(S3,ticket['run'])
     check((db.h.VAULT/'source.uuid').read_text().strip()==ticket['peer_uuid'],'Primary UUID mismatch')
     ctl('is-active','--quiet',WORKER)
     ctl('is-active','--quiet',db.h.TIMER)
-    check(private(db.h.VAULT/'standby/writer.ini').startswith(b'user=aw_s3_app\n'),
+    check(re.fullmatch(rb'user=aw_s3_app\npassword=[0-9a-f]{48}\ndatabase=login\nsocket='+
+                       re.escape(db.h.SOCKET.encode())+b'\n',private(db.h.VAULT/'standby/writer.ini')),
           'Check locked standby writer settings')
     check(db.sql("SELECT COUNT(*) FROM mysql.user WHERE host<>'localhost'")=='0',
           'Unexpected pre-existing remote identity')
     check(db.sql('SELECT @@skip_networking')=='1','Check private receiver socket')
     state=db.state()
     point=[state['Source_Log_File'],int(state['Read_Source_Log_Pos'])]
-    return {'received':db.follower(S2,ticket['peer_uuid'],point,False)}
+    return {'received':db.follower(S2,ticket['peer_uuid'],point,False),'worker':proof}
 
 
 def guard(unit):
@@ -316,10 +386,9 @@ def require_fence(db,quiet=True):
 
 
 def fence(db,ticket,prior):
-    for suffix in ('service','timer'):
-        unit='applyweek-rejoined-check.'+suffix
-        check(ctl('show',unit,'-p','LoadState','--value')=='loaded','Install the reverse monitor first')
-        inactive(unit)
+    staged(S2)
+    check(hmac.compare_digest(prior['worker'],enrollment(S2,ticket['run'])),
+          'The two worker enrollments differ')
     db.h.verify_primary()
     db.h.config_test()
     check(db.config.read_text()==db.h.new_config(True),
@@ -415,6 +484,7 @@ def local_admin_change(db,statement):
 
 
 def reverse(db,ticket,prior):
+    staged(S3)
     final=checkpoint(prior['final'],S2)
     restricted(db)
     check(db.sql('SELECT @@skip_networking')=='1' and
