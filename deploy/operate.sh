@@ -11,9 +11,10 @@ remote() {
     local dest folder socket=
     folder=applyweek-rollout
     case "$1" in
-        1) dest=aiden_shal@192.168.64.7; socket=/tmp/applyweek-frontend-$(id -u) ;;
+        1) dest=aiden_shal@192.168.64.7; socket=/tmp/applyweek-frontend-$(id -u)
+           if [[ $action == verify && ! -S $socket ]]; then socket=/tmp/applyweek-web-maint-$(id -u); fi ;;
         2) dest=aiden_shal@192.168.64.9; socket=/tmp/applyweek-backend-$(id -u)
-           if [[ $action == replica-check && -S /tmp/applyweek-seed-$(id -u) ]]; then
+           if [[ ( $action == replica-check || $action == verify ) && -S /tmp/applyweek-seed-$(id -u) ]]; then
                socket=/tmp/applyweek-seed-$(id -u)
            fi ;;
         3) dest=aidens@100.95.194.75 ;;

@@ -6,6 +6,7 @@ folder=$(cd "$(dirname "$0")/../.." && pwd)
 tmp=$(mktemp "$folder/.report.XXXXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
 socket=/tmp/applyweek-frontend-$(id -u)
+if [[ ! -S $socket ]]; then socket=/tmp/applyweek-web-maint-$(id -u); fi
 options=(-o StrictHostKeyChecking=yes)
 if [[ -S "$socket" ]]; then options+=(-S "$socket"); fi
 ssh "${options[@]}" -o UpdateHostKeys=no -o ClearAllForwardings=yes \
