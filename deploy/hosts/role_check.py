@@ -46,6 +46,13 @@ def service(base, account, scheduled=False):
         require(timer["UnitFileState"] == "enabled" and timer["ActiveState"] == "active")
         require(timer["Triggers"].split() == [name])
     state = unit(name)
+    if scheduled:
+        # Wait briefly for a oneshot already running at the instant of this audit.
+        for _ in range(10):
+            if state["ActiveState"] not in ("activating", "deactivating"):
+                break
+            time.sleep(0.25)
+            state = unit(name)
     require(state["User"] == account and state["Result"] == "success")
     if scheduled:
         # A oneshot is normally inactive after it finishes. Don't pass an unfinished run.
@@ -177,11 +184,9 @@ def primary():
     require(PRIMARY_READY.is_file() and not PRIMARY_READY.is_symlink() and PRIMARY_READY.stat().st_uid == 0)
     state = service("applyweek-hsb", "applyweek-hsb")
     command(state, "/usr/sbin/mysqld --defaults-file=/etc/applyweek-hsb/standby.conf")
-    # Both disabled and removed are valid states for the former receiver's timer.
-    for action, states in [("list-units", "active,activating"), ("list-unit-files", "enabled,enabled-runtime")]:
-        old = read("/usr/bin/systemctl", action, "--no-legend", "--no-pager",
-                   "--state=" + states, "applyweek-hsb-check.timer")
-        require(not old.strip())
+    # Filtering list-unit-files for enabled timers returns exit 1 when none match.
+    old = unit("applyweek-hsb-check.timer")
+    require(old["ActiveState"] == "inactive" and old["UnitFileState"] == "disabled")
 
     # Never use a root credential or fall back to the shared Dev/QA instance.
     ini = HOME / "git/applyweek-integration/config/private/database.ini"

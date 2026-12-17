@@ -156,15 +156,21 @@ class RoleCheckTest(unittest.TestCase):
         marker.is_symlink.return_value = False
         marker.stat.return_value.st_uid = 0
         daemon = {"ExecStart": "{ argv[]=/usr/sbin/mysqld --defaults-file=/etc/applyweek-hsb/standby.conf ; }"}
+        old = {"ActiveState": "inactive", "UnitFileState": "disabled"}
         with patch.object(audit, "PRIMARY_READY", marker), patch.object(audit, "service", return_value=daemon), \
-             patch.object(audit, "read", side_effect=["", "", "ok"]) as reads:
+             patch.object(audit, "unit", return_value=old) as unit, \
+             patch.object(audit, "read", return_value="ok") as reads:
             self.assertIn("primary 49002", audit.primary())
             self.assertEqual(reads.call_args.args[0], "/usr/bin/php")
             self.assertTrue(reads.call_args.args[-1].endswith("/git/applyweek-integration/config/private/database.ini"))
-            for answers in [["active"], ["", "enabled"], ["", "", "wrong instance"]]:
-                reads.side_effect = answers
+            for change in [{"ActiveState": "active"}, {"UnitFileState": "enabled"}]:
+                unit.return_value = dict(old, **change)
                 with self.assertRaises(ValueError):
                     audit.primary()
+            unit.return_value = old
+            reads.return_value = "wrong instance"
+            with self.assertRaises(ValueError):
+                audit.primary()
 
     def test_no_stale_or_wrong_collector_results(self):
         base = "applyweek-collector@dev"
