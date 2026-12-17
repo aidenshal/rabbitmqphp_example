@@ -1,0 +1,33 @@
+[Unit]
+Description=ApplyWeek standby PHP dispatcher and read-only planner check
+After=applyweek-receiver.service
+BindsTo=applyweek-receiver.service
+PartOf=applyweek-receiver.service
+ConditionPathIsMountPoint=/var/lib/applyweek-receiver/vault
+[Service]
+Type=exec
+User=applyweek-standby-worker
+Group=applyweek-standby-worker
+SupplementaryGroups=applyweek-receiver
+WorkingDirectory=/opt/applyweek-standby-worker
+RuntimeDirectory=applyweek-standby-worker
+RuntimeDirectoryMode=0755
+UMask=0022
+LoadCredential=read.ini:/var/lib/applyweek-receiver/vault/standby/read.ini
+ExecStart=/usr/bin/php -d display_errors=0 -d log_errors=0 /opt/applyweek-standby-worker/worker.php
+Restart=on-failure
+RestartSec=8
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+ProtectHome=yes
+ProtectSystem=strict
+InaccessiblePaths=/var/lib/applyweek-receiver /etc/applyweek-receiver /opt/applyweek-receiver
+PrivateTmp=yes
+LimitCORE=0
+MemoryHigh=80M
+MemoryMax=128M
+MemorySwapMax=0
+[Install]
+WantedBy=applyweek-receiver.service
