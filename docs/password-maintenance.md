@@ -10,7 +10,7 @@ From the reviewed checkout on Server 2, run the following as the backend user. T
 php tools/password_audit.php ~/git/applyweek-integration/config/private/database.ini
 ```
 
-The audit opens a read-only transaction. It returns counts in JSON. A nonzero exit means the check failed.
+The audit opens a read-only transaction. It returns counts in JSON. A nonzero exit means the check failed. Before the Production migration, the audit can use the original loopback connection. After cutover, the Production INI must select `socket=/run/applyweek-hsb/mysql.sock`. The audit checks server ID 49002 so it cannot silently count users from the old copy.
 
 | Counter | Meaning |
 | --- | --- |
@@ -30,6 +30,8 @@ Check that `recognized + missing + review + locked = total`. Count a protected e
 ## Preview an authorized maintenance window
 
 Maintenance uses Server 2’s local MySQL administrator socket. The allowed targets are `dev` for `applyweek_dev`, `qa` for `applyweek_qa` and `prod` for `login`. The website, deployment and audit scripts never invoke a change. Run only reviewed code with sudo.
+
+Production maintenance requires the root-owned cutover marker `/var/lib/applyweek-primary-ready`, the private administrator file `/etc/applyweek-hsb/client.cnf` and the dedicated socket above. If a check fails, stop and confirm which instance serves Production. Keep the contents of the administrator file private.
 
 The following example assumes a fresh audit found 16 total, six eligible and one protected. Replace all three numbers with current counts. Both previews are read-only. Each reports its own `would_change` count.
 

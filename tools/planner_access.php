@@ -24,7 +24,23 @@ try {
     if (($config['database'] ?? null) !== $schema) {
         throw new RuntimeException('Wrong schema');
     }
-    $db = new mysqli('127.0.0.1', $config['user'], $config['password'], $schema);
+    // This file also runs on its own via stdin in the deployment preflight.
+    $socket = $config['socket'] ?? null;
+    if ($socket === null) {
+        if ($target === 'prod' && file_exists('/var/lib/applyweek-primary-ready')) {
+            throw new RuntimeException('Production configuration is stale');
+        }
+        $db = new mysqli('127.0.0.1', $config['user'], $config['password'], $schema);
+    } else {
+        if ($target !== 'prod' || $socket !== '/run/applyweek-hsb/mysql.sock') {
+            throw new RuntimeException('Wrong socket');
+        }
+        $db = new mysqli('localhost', $config['user'], $config['password'], $schema, 0, $socket);
+    }
+    $server = $db->query('SELECT @@server_id, @@read_only, @@super_read_only')->fetch_row();
+    if ((int) $server[0] !== ($socket === null ? 1 : 49002) || $server[1] || $server[2]) {
+        throw new RuntimeException('Unexpected worker database');
+    }
     $account = $db->query('SELECT CURRENT_USER()')->fetch_row()[0];
     if (!preg_match('/\A([a-zA-Z0-9_-]+)@(localhost|127\.0\.0\.1)\z/', $account, $m)
         || $m[1] === 'root' || $m[1] !== $config['user']) {

@@ -6,6 +6,7 @@ import secrets
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("installer", ROOT / "deploy/db/install.py")
@@ -30,6 +31,37 @@ def test_grants():
                      dev.replace("demo", "other", 1), dev.replace("UPDATE", "ALL")):
         expect_failure(db.checked_grants, "applyweek_dev", rejected)
     print("PASS target, privilege and local-account restrictions")
+
+
+def test_routes():
+    for env in ('dev', 'qa'):
+        assert db.target_socket(env) == db.LIVE
+    for sock in (db.LIVE, Path('/tmp/aw-restore-lab/test.sock')):
+        assert db.client('mysql', sock)[1] == '--no-defaults'
+    for command in ('mysql', 'mysqldump'):
+        args = db.client(command, db.PRODUCTION)
+        assert args[1] == '--defaults-file=/etc/applyweek-hsb/client.cnf'
+        assert '--socket=/run/applyweek-hsb/mysql.sock' in args
+    marker = MagicMock()
+    admin = MagicMock()
+    for path in (marker, admin):
+        path.is_file.return_value = True
+        path.is_symlink.return_value = False
+        path.stat.return_value.st_uid = 0
+        path.stat.return_value.st_mode = 0o600
+    with patch.object(db, 'READY', marker), patch.object(db, 'ADMIN', admin):
+        assert db.target_socket('prod') == db.PRODUCTION
+        expect_failure(db.deployment_tables, 'prod', db.LIVE)
+        for path in (marker, admin):
+            path.is_file.return_value = False
+            expect_failure(db.target_socket, 'prod')
+            path.is_file.return_value = True
+            path.stat.return_value.st_mode = 0o666
+            expect_failure(db.target_socket, 'prod')
+            path.stat.return_value.st_mode = 0o600
+        with patch.object(Path, 'is_socket', return_value=True), patch.object(db, 'sql', return_value='1'):
+            expect_failure(db.deployment_tables, 'prod', db.PRODUCTION)
+    print("PASS dedicated database, marker, socket and administrator credential checks")
 
 
 def test_worker(home, source, name):
@@ -90,5 +122,6 @@ def lab():
 
 if __name__ == "__main__":
     test_grants()
+    test_routes()
     if sys.argv[1:] == ["--lab"]:
         lab()

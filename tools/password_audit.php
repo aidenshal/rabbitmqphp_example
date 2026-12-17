@@ -97,7 +97,23 @@ try {
         throw new RuntimeException('Missing settings');
     }
     mysqli_report(MYSQLI_REPORT_STRICT | MYSQLI_REPORT_ERROR);
-    $db = new mysqli('127.0.0.1', $config['user'], $config['password'], $config['database']);
+    // A missing Production socket after migration must never select the old users table.
+    $socket = $config['socket'] ?? null;
+    if ($socket === null) {
+        if ($config['database'] === 'login' && file_exists('/var/lib/applyweek-primary-ready')) {
+            throw new RuntimeException('Production configuration is stale');
+        }
+        $db = new mysqli('127.0.0.1', $config['user'], $config['password'], $config['database']);
+    } else {
+        if ($config['database'] !== 'login' || $socket !== '/run/applyweek-hsb/mysql.sock') {
+            throw new RuntimeException('Wrong socket');
+        }
+        $db = new mysqli('localhost', $config['user'], $config['password'], 'login', 0, $socket);
+    }
+    $server = $db->query('SELECT @@server_id, @@read_only, @@super_read_only')->fetch_row();
+    if ((int) $server[0] !== ($socket === null ? 1 : 49002) || $server[1] || $server[2]) {
+        throw new RuntimeException('Unexpected worker database');
+    }
     $db->begin_transaction(MYSQLI_TRANS_START_READ_ONLY);
     $counts = passwordCounts($db->query('SELECT password FROM users', MYSQLI_USE_RESULT));
     $db->commit();

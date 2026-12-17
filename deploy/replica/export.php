@@ -44,8 +44,17 @@ function openProduction(): mysqli
     }
     check($config['user'] !== 'root');
     mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-    $db = new mysqli('127.0.0.1', $config['user'], $config['password'], 'login', 3306);
-    check($db->query('SELECT DATABASE()')->fetch_row()[0] === 'login');
+    $socket = $config['socket'] ?? null;
+    if ($socket === null) {
+        check(!file_exists('/var/lib/applyweek-primary-ready'));
+        $db = new mysqli('127.0.0.1', $config['user'], $config['password'], 'login', 3306);
+    } else {
+        check($socket === '/run/applyweek-hsb/mysql.sock');
+        $db = new mysqli('localhost', $config['user'], $config['password'], 'login', 0, $socket);
+    }
+    $info = $db->query('SELECT DATABASE(), @@server_id, @@read_only, @@super_read_only')->fetch_row();
+    check($info[0] === 'login' && (int) $info[1] === ($socket === null ? 1 : 49002));
+    check(!$info[2] && !$info[3]);
     $db->set_charset('utf8mb4');
     $db->query("SET SESSION time_zone = '+00:00'");
     $db->query('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');

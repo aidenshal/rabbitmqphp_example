@@ -19,6 +19,9 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMAS = {"dev": "applyweek_dev", "qa": "applyweek_qa", "prod": "login"}
 LIVE = Path("/run/mysqld/mysqld.sock")
+PRODUCTION = Path("/run/applyweek-hsb/mysql.sock")
+ADMIN = Path("/etc/applyweek-hsb/client.cnf")
+READY = Path("/var/lib/applyweek-primary-ready")
 BACKUPS = Path("/var/backups/applyweek")
 ENV = {"PATH": "/usr/sbin:/usr/bin:/bin", "LANG": "C.UTF-8",
        "MYSQL_TEST_LOGIN_FILE": "/nonexistent", "MYSQL_HISTFILE": "/dev/null"}
@@ -39,7 +42,9 @@ def run(args, step, data=None, **options):
 
 
 def client(program, sock):
-    return [program, "--no-defaults", "--protocol=socket", "--socket=" + str(sock),
+    # Never use the Production administrator credential for a rehearsal or shared instance.
+    options = "--defaults-file=" + str(ADMIN) if sock == PRODUCTION else "--no-defaults"
+    return [program, options, "--protocol=socket", "--socket=" + str(sock),
             "--user=root", "--default-character-set=utf8mb4"]
 
 
@@ -187,15 +192,34 @@ def checked_grants(db, proposed):
     return expected
 
 
+def target_socket(target):
+    if target in ("dev", "qa"):
+        return LIVE
+    check(target == "prod", "Unknown deployment environment")
+    check(READY.is_file() and not READY.is_symlink() and READY.stat().st_uid == 0
+          and not READY.stat().st_mode & 0o022, "Dedicated Production cutover is not complete")
+    check(ADMIN.is_file() and not ADMIN.is_symlink() and ADMIN.stat().st_uid == 0
+          and not ADMIN.stat().st_mode & 0o077, "Check private Production client settings")
+    return PRODUCTION
+
+
+def deployment_tables(target, sock):
+    check(sock == target_socket(target) and sock.is_socket(), "Check the selected database socket")
+    db = SCHEMAS[target]
+    expected = "49002" if target == "prod" else "1"
+    check(sql(sock, "SELECT @@server_id", db) == expected, "Wrong database instance")
+    return check_base(sock, db)
+
+
 def install(target, check_only):
     db = SCHEMAS[target]
     check(os.geteuid() == 0 and socket.gethostname().split(".")[0] == "it490server2",
           "Run with sudo on it490server2")
-    check(LIVE.is_socket(), "MySQL socket unavailable")
+    sock = target_socket(target)
     change = (ROOT / "sql/002_planner.sql").read_bytes()
     grants = checked_grants(db, access(target, True))
-    tables = check_base(LIVE, db)
-    estimate = int(sql(LIVE, """SELECT SUM(data_length+index_length) FROM information_schema.tables
+    tables = deployment_tables(target, sock)
+    estimate = int(sql(sock, """SELECT SUM(data_length+index_length) FROM information_schema.tables
         WHERE table_schema=DATABASE()""", db))
     for path in ("/tmp", "/var/backups"):
         check(shutil.disk_usage(path).free > 4 * estimate + 256 * 1024**2,
@@ -212,7 +236,7 @@ def install(target, check_only):
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         folder = Path(tempfile.mkdtemp(prefix=f"{target}-{stamp}-", dir=BACKUPS))
         backup = folder / (db + ".sql")
-        dump(LIVE, db, backup)
+        dump(sock, db, backup)
         checksum = digest(backup)
         (folder / "SHA256SUMS").write_text(f"{checksum}  {backup.name}\n")
         print("Private snapshot", backup)
@@ -220,11 +244,13 @@ def install(target, check_only):
         check(checksum == digest(backup), "Snapshot changed during restore")
         (folder / "restore-tested").touch()
         print("PASS isolated restore, table and row comparison, two migration runs")
-        check(check_base(LIVE, db) == tables and grants == access(target, True),
+        check(deployment_tables(target, sock) == tables and grants == access(target, True),
               "Database or account changed during rehearsal")
         print("Applying planner migration to", db)
-        migrate(LIVE, db, change)
-        sql(LIVE, grants, db)
+        migrate(sock, db, change)
+        # Only Server 2 has the worker account. Keep its GRANT out of the data stream.
+        local = "SET SESSION sql_log_bin=0;\n" if target == "prod" else ""
+        sql(sock, local + grants, db)
         access(target)
         print(f"PASS {target} planner schema and worker privileges")
 

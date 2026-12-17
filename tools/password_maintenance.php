@@ -82,6 +82,46 @@ function recoveredPassword(string $first, string $repeat): string
     return password_hash($first, PASSWORD_DEFAULT);
 }
 
+// Production maintenance must never update the retained pre-migration copy.
+// The unprivileged password_audit.php still supports the read-only preflight.
+function maintenanceSocket(string $target, bool $dedicated): string
+{
+    if ($target === 'dev' || $target === 'qa') {
+        return '/run/mysqld/mysqld.sock';
+    }
+    if ($target !== 'prod' || !$dedicated) {
+        throw new RuntimeException();
+    }
+    return '/run/applyweek-hsb/mysql.sock';
+}
+
+function maintenanceDatabase(array $request): PDO
+{
+    $marker = '/var/lib/applyweek-primary-ready';
+    $socket = maintenanceSocket($request['target'], is_file($marker) && !is_link($marker)
+        && fileowner($marker) === 0 && (fileperms($marker) & 0022) === 0);
+    $secret = '';
+    if ($request['target'] === 'prod') {
+        $client = '/etc/applyweek-hsb/client.cnf';
+        if (!is_file($client) || is_link($client) || fileowner($client) !== 0
+            || (fileperms($client) & 0077) !== 0) {
+            throw new RuntimeException();
+        }
+        $secret = parse_ini_file($client, true, INI_SCANNER_RAW)['client']['password'] ?? '';
+        if (!is_string($secret) || $secret === '') {
+            throw new RuntimeException();
+        }
+    }
+    $db = new PDO('mysql:unix_socket=' . $socket . ';dbname=' . $request['schema'] . ';charset=utf8mb4',
+        'root', $secret, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false]);
+    $server = $db->query('SELECT @@server_id, DATABASE()')->fetch(PDO::FETCH_NUM);
+    if ((int) $server[0] !== ($request['target'] === 'prod' ? 49002 : 1)
+        || $server[1] !== $request['schema']) {
+        throw new RuntimeException();
+    }
+    return $db;
+}
+
 function maintenancePlan(array $rows, array $request, array $owner): array
 {
     $counts = passwordCounts($rows);
@@ -195,13 +235,11 @@ ini_set('log_errors', '0');
 try {
     $request = maintenanceRequest(array_slice($argv, 1));
     $mode = $request['mode'];
-    $schema = $request['schema'];
     // Use the local DBA socket only. Refuse a standby or a nontransactional table.
     if (gethostname() !== 'it490server2' || posix_geteuid() !== 0) {
         throw new RuntimeException();
     }
-    $db = new PDO('mysql:unix_socket=/run/mysqld/mysqld.sock;dbname=' . $schema . ';charset=utf8mb4',
-        'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false]);
+    $db = maintenanceDatabase($request);
     $db->exec('SET lock_wait_timeout=8, innodb_lock_wait_timeout=8');
     $ready = $db->query("SELECT COUNT(*) FROM information_schema.tables
         WHERE table_schema=DATABASE() AND table_name IN ('users','sessions')

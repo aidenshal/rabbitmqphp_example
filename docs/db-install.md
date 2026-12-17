@@ -12,7 +12,9 @@ From the checkout root run the read-only check on Server 2.
 sudo bash deploy/db/install.sh dev --check
 ```
 
-This checks the local worker account, database, table engines, keys and disk space. It uses the original worker configuration paths in [the access checker](../tools/planner_access.php). Keep the environment's INI files private. The installer expects the Ubuntu MySQL 8.4 administrator socket at `/run/mysqld/mysqld.sock`, PHP with mysqli, Python 3 and the existing `mysql` and `aiden_shal` OS accounts.
+This checks the local worker account, database, table engines, keys and disk space. It uses the original worker configuration paths in [the access checker](../tools/planner_access.php). Keep the environment's INI files private. The installer expects MySQL 8.4, PHP with mysqli, Python 3 and the existing `mysql` and `aiden_shal` OS accounts.
+
+Dev and QA use the administrator socket at `/run/mysqld/mysqld.sock` on MySQL server ID 1. Production uses `/run/applyweek-hsb/mysql.sock` on server ID 49002. Even `prod --check` requires the root-owned cutover marker `/var/lib/applyweek-primary-ready` and private administrator settings at `/etc/applyweek-hsb/client.cnf`. If either is missing, stop and check the migration. The installer never changes the old `login` copy. The Production worker's permissions stay local to Server 2 because only the application data and schema belong in the replication stream.
 
 During a quiet period between imports, run the installation.
 
@@ -33,4 +35,4 @@ Keep the previous worker running if a step fails. A failure before “Applying p
 
 ## Show it safely
 
-From a regular account, run `python3 -IB tests/db_install.py --lab` on Server 2. It uses invented records in disposable MySQL instances. It checks a successful restore, refuses a truncated dump and confirms the original date survives a second migration. Use `python3 -IB tests/db_install.py` on a Mac for the grant checks alone.
+From a regular account, run `python3 -IB tests/db_install.py --lab` on Server 2. It uses invented records in disposable MySQL instances. It checks a successful restore, refuses a truncated dump and confirms the original date survives a second migration. Use `python3 -IB tests/db_install.py` on a Mac for offline checks of grant rules and database selection.

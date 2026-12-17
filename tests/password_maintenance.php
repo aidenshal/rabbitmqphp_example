@@ -55,6 +55,12 @@ function labDatabase(array $args): PDO
 
 function testChanges(PDO $db): void
 {
+    mustReject(fn() => maintenanceSocket('prod', false));
+    mustReject(fn() => maintenanceSocket('other', true));
+    checkTest(maintenanceSocket('prod', true) === '/run/applyweek-hsb/mysql.sock');
+    foreach (['dev', 'qa'] as $target) {
+        checkTest(maintenanceSocket($target, true) === '/run/mysqld/mysqld.sock');
+    }
     foreach (['prod --apply', 'prod lock 5 0 1', 'qa recover 0', 'dev lock 5 2',
         'prod lock-protected 6 2 2 --apply', 'prod lock 5 2 1 --wrong', 'other lock 5 2 1'] as $bad) {
         mustReject(fn() => maintenanceRequest(explode(' ', $bad)));
