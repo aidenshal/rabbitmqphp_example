@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 for file in sample/*.php login.php.inc planner.php.inc logging/*.php \
     datasource/*.php testRabbitMQServer.php get_host_info.inc rabbitMQLib.inc \
-    tests/*.php tools/*.php ha/replica_student.php; do
+    tests/*.php tools/*.php deploy/replica/*.php ha/replica_student.php; do
     php -l "$file" >/dev/null
 done
 for script in deploy/*.sh deploy/*/*.sh logging/*.sh; do
@@ -12,6 +12,8 @@ for script in deploy/*.sh deploy/*/*.sh logging/*.sh; do
 done
 python3 -IB tests/role_check_test.py
 python3 -IB tests/db_install.py
+php tests/replica_export_test.php
+python3 -IB tests/seed_vault_test.py
 python3 -B tests/live_smoke_test.py
 python3 -B tests/finish_test.py
 python3 -B tests/snapshot_test.py
