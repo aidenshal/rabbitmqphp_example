@@ -4,19 +4,17 @@
 
 **Scope.** Six earlier issues plus nine final items give 15 common requirements. The December proposal adds three personal features. The final list appears in RestOfDeliverables2.mov at 11:12–11:48. RestOfDeliverables1.mov at 00:20 shows the cluster layout. Extra credit is excluded.
 
-**Progress.** Twelve common items now have working evidence, including D11 across two machines. D09 uses shared hosts, D10 covers individual web processes and D12 has seven older credentials under review. All three personal features were deployed and tested with separate students in Dev and QA. The [presentation guide](showcase.md) covers all 18 topics. The instructor decides how these checks count toward the grade.
+**Progress.** Twelve common items now have working evidence, including D11 across two machines. D09 uses shared hosts, D10 has two shared-address gateways and a staged second website and D12 has seven older credentials under review. All three personal features were deployed and tested with separate students in Dev and QA. The [final demonstration guide](final-demo.md) covers all 18 topics. The instructor decides how these checks count toward the grade.
 
-**What to demonstrate.** D09 has three logical environments. D10 covers a web process failure. D11 now has a dedicated Production source on Server 2 and an encrypted read-only receiver on Server 3. Show [the live position check](production-replica.md). Continuous replication is verified. A live change of writer remains untested.
+**What to demonstrate.** D09 has three logical environments. D10 has two gateways still using the same original website. The [standby guide](../deploy/standby/README.md) separates the live checks from takeover work. D11 now has a dedicated Production source on Server 2 and an encrypted read-only receiver on Server 3. Show [the live position check](production-replica.md). Continuous replication is verified. A live change of writer remains untested.
 
 ## Start here on the Mac
 
 ```bash
-cd ~/git_codex/ApplyWeek
-bash deploy/operate.sh verify 1.0.12
-open ../ApplyWeek-Release.html
+~/git_codex/ApplyWeek-Showcase.command
 ```
 
-The verification command uses normal SSH access and checks that each local review branch matches. It reads the installed services, imports, package records and public pages. It writes private test reports and refreshes the dashboard. It leaves accounts, firewall rules and services unchanged. Open the local report again after each refresh. The dashboard timestamp comes from Server 1. During verification, Servers 1 and 2 were about 31 minutes behind Servers 3 and 4. Use IDs to follow events across machines.
+This read-only command checks the pinned HTTPS sites and all four hosts. If the VM connections have expired, run `~/git_codex/ApplyWeek-Connect.command` first. The [release report](console.md) is a separate snapshot of package history. The two VM clocks were corrected before the move to the dedicated primary. Use event IDs to trace log records across machines.
 
 **Evidence for this release.** The frontend archive came from `372bee98a0464e480e404e9206a207a8ed1e42b1`. Later source commits improved the rollout, tests and demonstration. Dev passed, QA approved the same archive under the owner's conditional authorization, and Production received the identical SHA-256.
 
@@ -44,7 +42,7 @@ The previous Production website, 1.0.10, remains available for rollback. The bac
 | D07 · systemd | Show the enabled workers, web processes, publisher, three writers, nine mirror timers and three collection timers. From Server 4, show the last successful import and next scheduled times. Production runs at noon New York time, Dev at 12:10 and QA at 12:20. The new Dev and QA services ran during rollout. The [host audit](role-check.md) checks that each timer has a recent completed import. A separate timer monitors the Production copy every minute. |
 | D08 · Deployment | Compare the approved and served package above. Show the report's release history. Rehearse a rejected package and rollback with the offline test. The prior site remains available. |
 | D09 · Logically separate environments | Dev, QA and Production use separate sites, broker namespaces, databases, collector settings and logs. The two QA accounts and their duplicate event stayed in QA. Machines are shared. Separate physical clusters remain unverified. |
-| D10 · Hot standby · partial | Production has two enabled local Apache origins and a monitor. Show the active route and the X-ApplyWeek-Origin header. An isolated test demonstrated takeover both ways. The [broker and worker pair](broker-pair.md) handles new reads in a lab. Both live origins depend on Server 1 and the live broker is single. |
+| D10 · Hot standby · partial | Both shared HTTPS gateways are online. The Server 4 Apache copy and read-only planner checks passed. Two standby queues each reported three online copies. The Server 3 serving worker remains inactive. Both gateways still reach Server 1 and the live worker uses the original broker. A host takeover and return remain untested. |
 | D11 · Production replication | [Server 2 sends Production changes to Server 3](production-replica.md). All 248 starting rows matched. After sign-in and logout the receiver moved from position 158 to 2526 in prod-bin.000002. The reported lag was zero. The source excludes Dev and QA. |
 | D12 · Password storage · partial | New signups use password_hash and logins use password_verify. The count-only audit recognized 5 of 5 Dev, 5 of 5 QA and 9 of 16 Production values. Seven older Production formats need private review. Unknown format alone cannot establish plaintext storage. No passwords were reset. See [the audit and recovery procedure](password-maintenance.md). One older format could still work. The owner could not confirm which records are unused. |
 | D13 · Distributed logging | Each sanitized error gets an ID. Server 3 publishes separate snapshots. All nine mirrors matched the central checksums during promotion. The later check showed 4 Dev, 6 QA and 6 Production events on each host. Follow a QA ID with [these steps](events.md). |
