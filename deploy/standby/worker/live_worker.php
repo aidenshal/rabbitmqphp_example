@@ -34,7 +34,7 @@ final class LiveWorker
         return $permit['epoch'];
     }
 
-    private static function permit(int $writer, ?int $epoch): int
+    private static function permit(int $writer, ?int $epoch): array
     {
         $path = '/run/applyweek-ha/permit.json';
         clearstatcache(true, $path);
@@ -45,7 +45,8 @@ final class LiveWorker
             self::requireTrue($info['uid'] === 0 && ($info['mode'] & 0177777) === 0100644
                               && $info['size'] > 0 && $info['size'] <= 1024);
             $permit = json_decode(stream_get_contents($file, 1025), true, 4, JSON_THROW_ON_ERROR);
-            return self::validatePermit($permit, $writer, $epoch, time());
+            self::validatePermit($permit, $writer, $epoch, time());
+            return $permit;
         } finally {
             fclose($file);
         }
@@ -81,6 +82,11 @@ final class LiveWorker
             && preg_match('/\A[0-9a-f]{64}\z/', $call['reply_key'])
             && is_array($call['request'] ?? null)
             && in_array($call['request']['type'] ?? null, self::CALLS[$user], true));
+        if (array_key_exists('serving_nonce', $call['request'])) {
+            self::requireTrue($user === 'aw_web' && $call['request']['type'] === 'planner_ready'
+                && is_string($call['request']['serving_nonce'])
+                && preg_match('/\A[0-9a-f]{64}\z/', $call['request']['serving_nonce']));
+        }
         // Reject invalid/low-order public keys before touching the database.
         sodium_crypto_box_seal('', hex2bin($call['reply_key']));
         return $call;
@@ -131,7 +137,8 @@ final class LiveWorker
 
         try {
             $request = $call['request'];
-            $response = $observe && $request['type'] !== 'planner_ready'
+            $response = $observe && ($request['type'] !== 'planner_ready'
+                                     || array_key_exists('serving_nonce', $request))
                 ? ['ok' => false, 'error' => 'observe_only']
                 : $dispatch($request);
             self::reply($connection, $call, $response);
@@ -166,9 +173,11 @@ final class LiveWorker
     public static function database(array $settings, int $writer, ?int $epoch, array $request): array
     {
         $ready = ($request['type'] ?? null) === 'planner_ready';
+        $serving = array_key_exists('serving_nonce', $request);
         self::requireTrue((self::SOCKETS[$settings['socket']] ?? null) === $writer
             && ($settings['user'] ?? null) === self::USERS[$writer]
-            && ($epoch !== null || ($ready && $writer === 49002)));
+            && ($epoch !== null || ($ready && !$serving && $writer === 49002))
+            && (!$serving || $ready));
         $db = mysqli_init();
         $db->options(MYSQLI_OPT_CONNECT_TIMEOUT, 3);
         $db->options(MYSQLI_OPT_READ_TIMEOUT, 8);
@@ -185,6 +194,15 @@ final class LiveWorker
             if ($epoch !== null) self::permit($writer, $epoch);
             $response = dispatchRequest($request, $app);
             if ($ready) $db->rollback();
+            if ($serving) {
+                // A permit can expire during the query. Recheck the same writer
+                // and term before returning this private one-use challenge.
+                self::requireTrue($epoch !== null && ($response['ok'] ?? null) === true
+                                  && ($response['planner'] ?? null) === 1);
+                $grant = self::permit($writer, $epoch);
+                $response['serving'] = ['mode' => 'active', 'nonce' => $request['serving_nonce'],
+                    'writer' => $writer, 'epoch' => $epoch, 'expires' => $grant['expires']];
+            }
             return $response;
         } finally {
             $db->close();
@@ -207,7 +225,7 @@ final class LiveWorker
         self::requireTrue(hash_equals(sodium_crypto_box_publickey($pair),
             sodium_crypto_box_publickey_from_secretkey(sodium_crypto_box_secretkey($pair))));
         $writer = self::SOCKETS[$database['socket']];
-        $epoch = $observe ? null : self::permit($writer, null);
+        $epoch = $observe ? null : self::permit($writer, null)['epoch'];
         $dispatch = static fn(array $request): array => self::database($database, $writer, $epoch, $request);
         $ready = $dispatch(['type' => 'planner_ready']);
         self::requireTrue(($ready['ok'] ?? null) === true && ($ready['planner'] ?? null) === 1);

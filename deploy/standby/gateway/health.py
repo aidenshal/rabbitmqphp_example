@@ -1,5 +1,6 @@
 """Server 4 only. Do not change the database, worker role or service advertisement."""
 from http.client import HTTPSConnection
+import json
 import os
 from pathlib import Path
 import pwd
@@ -13,6 +14,7 @@ import time
 
 CHOICE = Path('/run/applyweek-gateway-route')
 READY = Path('/run/applyweek-gateway-ready')
+TERM = Path('/run/applyweek-gateway-term')
 CLIENT = Path('/etc/applyweek-ha/client')
 WEB = Path('/srv/applyweek-standby/web/1.0.12')
 CERT = Path('/etc/applyweek-gateway/standby.crt')
@@ -40,6 +42,19 @@ def authorized():
     return CHOICE.read_bytes() == b'local\n'
 
 
+def serving_result(result, now):
+    require(result.returncode == 0 and 0 < len(result.stdout) <= 512)
+    proof = json.loads(result.stdout)
+    require(isinstance(proof, dict) and set(proof) == {'mode', 'writer', 'epoch', 'expires'}
+            and proof['mode'] == 'active' and type(proof['writer']) is int
+            and proof['writer'] in (49002, 49003)
+            and type(proof['epoch']) is int and proof['epoch'] > 0
+            and type(proof['expires']) is int and proof['expires'] >= now + 6)
+    # Existing route.lua accepts a timestamp for 45 seconds and caches its
+    # decision for at most 3 more. Shorten that period to stay inside the permit.
+    return f"{proof['writer']} {proof['epoch']}", min(now, proof['expires'] - 49)
+
+
 def healthy():
     # Keep the private site disconnected until its actual library points to the
     # same reviewed client we are checking. A passing sidecar alone is insufficient.
@@ -54,10 +69,10 @@ def healthy():
 
     identity = pwd.getpwnam('applyweek-web4')
     # Use the web root's actual library and production INI with the same OS identity.
-    result = subprocess.run(['/usr/bin/php', CLIENT/'probe.php', WEB], user=identity.pw_uid,
+    result = subprocess.run(['/usr/bin/php', CLIENT/'probe.php', WEB, '--serving'], user=identity.pw_uid,
                             group=identity.pw_gid, extra_groups=[], cwd='/', env=ENV,
                             stdin=subprocess.DEVNULL, capture_output=True, timeout=34)
-    require(result.returncode == 0 and result.stdout.startswith(b'PASS planner_ready '))
+    return serving_result(result, int(time.time()))
 
 
 def main(action):
@@ -65,17 +80,26 @@ def main(action):
     if action == 'original':
         publish(CHOICE, 'original')
         publish(READY, '0')
+        publish(TERM, 'none')
         print('Gate set to the original Server 1 destination.')
         return
     if action == 'check' and not authorized():
         return
     require(action in ('check', 'authorize-active'))
     try:
-        healthy()
+        term, stamp = healthy()
+        if action == 'authorize-active':
+            publish(TERM, term)
+        else:
+            # A timer may renew a decision only for the same approved writer and epoch.
+            entry = TERM.lstat()
+            require(entry.st_uid == 0 and stat.S_ISREG(entry.st_mode)
+                    and stat.S_IMODE(entry.st_mode) == 0o644
+                    and TERM.read_text() == term+'\n' and authorized())
     except Exception:
         publish(READY, '0')
         raise
-    publish(READY, str(int(time.time())))
+    publish(READY, str(stamp))
     if action == 'authorize-active':
         publish(CHOICE, 'local')
         print('Authorized local routing on Server 4 while readiness remains current.')

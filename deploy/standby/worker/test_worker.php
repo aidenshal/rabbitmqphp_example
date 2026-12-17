@@ -108,7 +108,21 @@ blocked(fn() => LiveWorker::validatePermit($permit, 49003, 9, 500));
 blocked(fn() => LiveWorker::validatePermit($permit, 49002, 9, 501));
 blocked(fn() => LiveWorker::validatePermit($permit, 49002, 8, 500));
 blocked(fn() => LiveWorker::validatePermit([], 49002, 9, 500));
+$nonce = bin2hex(random_bytes(32));
+$proof = ['mode' => 'active', 'nonce' => $nonce] + $permit;
+$plain = ['ok' => true, 'planner' => 1, 'populated' => true];
+check(servingProof($plain + ['serving' => $proof], $nonce, 500) ===
+      ['mode' => 'active', 'writer' => 49002, 'epoch' => 9, 'expires' => 501],
+      'proof accepted without disclosing the challenge');
+blocked(fn() => servingProof($plain, $nonce, 500));
+blocked(fn() => servingProof($plain + ['serving' => $proof], $nonce, 501));
+foreach (['mode' => 'observe', 'nonce' => bin2hex(random_bytes(32)), 'writer' => 1,
+          'epoch' => 0, 'expires' => '600'] as $field => $bad) {
+    blocked(fn() => servingProof($plain + ['serving' => [$field => $bad] + $proof], $nonce, 500));
+}
 // These reject before constructing any database object.
+blocked(fn() => LiveWorker::database(['socket' => '/run/applyweek-hsb/mysql.sock', 'user' => 'aw_prod_app'],
+                                    49002, null, ['type' => 'planner_ready', 'serving_nonce' => $nonce]));
 blocked(fn() => LiveWorker::database(['socket' => '/run/applyweek-hsb/mysql.sock', 'user' => 'aw_prod_app'],
                                     49002, null, ['type' => 'login']));
 blocked(fn() => LiveWorker::database(['socket' => '/run/applyweek-receiver/db.sock', 'user' => 'aw_s3_app'],
@@ -130,6 +144,16 @@ try {
     check(checkPlanner($dir), 'end to end readiness');
     check(AMQPExchange::$events === ['dispatch','reply','confirm','ack','ack'], 'confirm before ack');
     $original = AMQPExchange::$request;
+    AMQPExchange::$events = [];
+    blocked(fn() => checkServing($dir));
+    check(AMQPExchange::$events === ['reply','confirm','ack','ack'], 'observer refused the serving challenge');
+    $first = LiveWorker::decode(AMQPExchange::$request, AMQPExchange::$pair, time());
+    blocked(fn() => checkServing($dir));
+    $second = LiveWorker::decode(AMQPExchange::$request, AMQPExchange::$pair, time());
+    check($first['request']['serving_nonce'] !== $second['request']['serving_nonce'], 'fresh challenge');
+    $wrongRole = clone AMQPExchange::$request;
+    $wrongRole->attributes['user_id'] = 'aw_collector';
+    blocked(fn() => LiveWorker::decode($wrongRole, AMQPExchange::$pair, time()));
 
     foreach (['user_id' => 'aw_logs', 'correlation_id' => str_repeat('a',32),
               'reply_to' => 'amq.gen-changed', 'message_id' => 'incorrect'] as $field => $bad) {
@@ -173,4 +197,4 @@ try {
     }
     rmdir($dir);
 }
-echo "PASS offline sealed RPC, planner probe, credentials by role, permit checks and manual acknowledgements.\n";
+echo "PASS sealed RPC, planner probe, observer refusal, active proof, permit checks and manual acknowledgements.\n";
